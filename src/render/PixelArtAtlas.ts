@@ -714,6 +714,17 @@ export class PixelArtAtlas {
         this.px(ctx, 15, 5, 1, 9, '#d8f4ff');
         this.px(ctx, 14, 13, 3, 3, accent);
         break;
+      case 'wand':
+        for (let i = 0; i < 10; i++) {
+          this.px(ctx, 3 + i, 15 - i, 2, 2, i < 3 ? '#5a3a24' : primary);
+        }
+        // Glowing arcane star crystal tip
+        this.px(ctx, 12, 3, 5, 5, dark);
+        this.px(ctx, 13, 4, 3, 3, accent);
+        this.px(ctx, 14, 5, 1, 1, '#ffffff');
+        this.px(ctx, 11, 2, 1, 1, '#ffe885');
+        this.px(ctx, 17, 7, 1, 1, '#6ef7ff');
+        break;
       case 'lantern':
         this.px(ctx, 8, 2, 4, 2, dark);
         this.px(ctx, 6, 4, 8, 2, primary);

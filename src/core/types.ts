@@ -70,6 +70,7 @@ export type ItemCategory =
 
 export type ItemIconShape =
   | 'rod'
+  | 'wand'
   | 'lantern'
   | 'basket'
   | 'hoe'
@@ -90,7 +91,7 @@ export type ItemIconShape =
   | 'potion'
   | 'waystone';
 
-export type ToolKind = 'fishing_rod' | 'lantern' | 'basket' | 'hoe' | 'watering_can';
+export type ToolKind = 'fishing_rod' | 'wand' | 'lantern' | 'basket' | 'hoe' | 'watering_can';
 
 export type CropId = 'sunwheat' | 'glowcap_crop' | 'starberry' | 'mist_lotus';
 

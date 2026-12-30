@@ -171,14 +171,14 @@
       "ley_siphon": {
         "id": "ley_siphon",
         "name": "Ley-Siphoning",
-        "compatibleTools": ["lantern", "fishing_rod", "hoe", "watering_can"],
+        "compatibleTools": ["wand", "lantern", "fishing_rod", "hoe", "watering_can"],
         "auraColor": "#64ffe6",
         "description": "Draws wild ley energy, boosting passive mana regeneration."
       },
       "glowing_edge": {
         "id": "glowing_edge",
         "name": "Starlight Aura",
-        "compatibleTools": ["hoe", "watering_can", "fishing_rod", "lantern", "basket"],
+        "compatibleTools": ["wand", "hoe", "watering_can", "fishing_rod", "lantern", "basket"],
         "auraColor": "#ffbe55",
         "description": "Infuses the tool with warm golden starlight and +20% value."
       }

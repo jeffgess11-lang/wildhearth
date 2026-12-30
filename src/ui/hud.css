@@ -1581,3 +1581,48 @@
   background: rgba(98, 235, 214, 0.3);
   border-color: var(--wh-gold);
 }
+
+
+/* Decluttered Play-Mode HUD */
+.wh-coords-row {
+  display: none;
+}
+
+.wh-controls-hint {
+  display: none;
+}
+
+.wh-arcane-dock {
+  display: none;
+}
+
+.wh-arcane-dock.visible {
+  display: flex;
+}
+
+.wh-menu-wrap {
+  position: relative;
+}
+
+.wh-menu-drawer {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 158px;
+  padding: 8px;
+  z-index: 44;
+  background: var(--wh-bg-solid);
+  flex-direction: column;
+  gap: 5px;
+}
+
+.wh-menu-drawer.open {
+  display: flex;
+}
+
+.wh-menu-drawer .wh-btn {
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
+}

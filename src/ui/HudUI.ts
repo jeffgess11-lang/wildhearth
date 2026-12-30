@@ -333,18 +333,23 @@ export class HudUI {
         </div>
 
         <div class="wh-topbar-right">
-          <button class="wh-btn" id="wh-btn-time" title="Skip to next time of day (T)">Time ⏭</button>
-          <button class="wh-btn" id="wh-btn-weather" title="Cycle weather: Clear / Rain / Mist (R)">Weather 🌦</button>
-          <button class="wh-btn" id="wh-btn-bag" title="Open Inventory (I or Tab)">Bag 🎒</button>
-          <button class="wh-btn" id="wh-btn-codex" title="Open Living Codex (C)">Codex 📖</button>
-          <button class="wh-btn" id="wh-btn-enchant" title="Open Arcane Enchanting Table (K)">✨ Enchant</button>
-          <button class="wh-btn" id="wh-btn-cook" title="Open Hearth Cauldron (U)">🍲 Cook</button>
-          <button class="wh-btn" id="wh-btn-waystones" title="Open Waystone Fast Travel (P)">✦ Warp</button>
-          <button class="wh-btn" id="wh-btn-merchant" title="Trade with ${this.esc(MERCHANT_NAME)} (O)">🛒 Trade</button>
-          <button class="wh-btn" id="wh-btn-music" title="Play Cozy Melody Note (J)">🎵</button>
+          <div class="wh-menu-wrap" id="wh-menu-wrap">
+            <button class="wh-btn" id="wh-btn-menu" type="button" title="Menu">☰ Menu</button>
+            <div class="wh-panel wh-menu-drawer" id="wh-menu-drawer">
+              <button class="wh-btn" id="wh-btn-bag" title="Open Inventory (I or Tab)">Bag 🎒</button>
+              <button class="wh-btn" id="wh-btn-codex" title="Open Living Codex (C)">Codex 📖</button>
+              <button class="wh-btn" id="wh-btn-waystones" title="Open Waystone Fast Travel (P)">✦ Warp</button>
+              <button class="wh-btn" id="wh-btn-enchant" title="Open Arcane Enchanting Table (K)">✨ Enchant</button>
+              <button class="wh-btn" id="wh-btn-cook" title="Open Hearth Cauldron (U)">🍲 Cook</button>
+              <button class="wh-btn" id="wh-btn-merchant" title="Trade with ${this.esc(MERCHANT_NAME)} (O)">🛒 Trade</button>
+              <button class="wh-btn" id="wh-btn-time" title="Skip to next time of day (T)">Time ⏭</button>
+              <button class="wh-btn" id="wh-btn-weather" title="Cycle weather: Clear / Rain / Mist (R)">Weather 🌦</button>
+              <button class="wh-btn" id="wh-btn-music" title="Play Cozy Melody Note (J)">🎵 Jam Note</button>
+              <button class="wh-btn" id="wh-btn-help" title="Controls & Guide (H)">? Guide</button>
+            </div>
+          </div>
           <button class="wh-btn" id="wh-btn-mute" title="Toggle Audio (M)">🔊</button>
-          <button class="wh-btn" id="wh-btn-help" title="Controls & Guide (H)">?</button>
-          <div class="wh-panel wh-fps" id="wh-fps">60 FPS</div>
+          <div class="wh-panel wh-fps" id="wh-fps" style="display:none">60 FPS</div>
         </div>
       </div>
 
@@ -593,8 +598,27 @@ export class HudUI {
 
     this.bindButtons();
     this.bindTouchControls();
+    this.bindCompactMenu();
     this.seedInitialMagicHud();
     this.renderMultiplayerHud();
+  }
+
+  private bindCompactMenu(): void {
+    const menuBtn = this.root.querySelector<HTMLButtonElement>('#wh-btn-menu');
+    const menuDrawer = this.root.querySelector<HTMLElement>('#wh-menu-drawer');
+    if (!menuBtn || !menuDrawer) return;
+    menuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      menuDrawer.classList.toggle('open');
+    });
+    menuDrawer.addEventListener('click', () => {
+      menuDrawer.classList.remove('open');
+    });
+    document.addEventListener('click', (e) => {
+      if (!menuDrawer.contains(e.target as Node) && e.target !== menuBtn) {
+        menuDrawer.classList.remove('open');
+      }
+    });
   }
 
   private bindTouchControls(): void {
@@ -861,8 +885,15 @@ export class HudUI {
     maxMana: number,
     manaRegen: number,
     spells: SpellStateSnapshot[],
-    nearEnchantTable: boolean
+    nearEnchantTable: boolean,
+    holdingWand = false,
+    selectedSpellId?: SpellId
   ): void {
+    const arcaneDock = this.root.querySelector<HTMLElement>('#wh-arcane-dock');
+    if (arcaneDock) {
+      const showArcane = holdingWand || mana < maxMana - 0.5;
+      arcaneDock.classList.toggle('visible', showArcane);
+    }
     this.currentMana = mana;
     const prevNear = this.nearEnchantTable;
     this.nearEnchantTable = nearEnchantTable;

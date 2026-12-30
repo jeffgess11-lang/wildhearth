@@ -75,6 +75,7 @@ class WildhearthGame {
   private campfireAnimTimer = 0;
   private campfireFrameIdx = 0;
   private musicNoteCursor = 0;
+  private selectedSpellId: SpellId = 'fireball';
   private lastPointerWorld = new THREE.Vector3(5, 0, 5);
   private pointerAimValid = false;
   private applyingRemoteFarmDelta = false;
@@ -652,6 +653,12 @@ class WildhearthGame {
       return;
     }
 
+    // Starlight Arcane Wand: cast the active spell toward cursor / facing direction!
+    if (active?.toolKind === 'wand') {
+      this.castSpell(this.selectedSpellId);
+      return;
+    }
+
     const { wx, wz } = this.resolveTargetTile(fromPointer);
 
     // 1. Garden Hoe
@@ -770,6 +777,7 @@ class WildhearthGame {
   }
 
   private castSpell(spellId: SpellId): void {
+    this.selectedSpellId = spellId;
     if (this.fishing.isBusy()) return;
     let dirX = this.player.state.facingX;
     let dirZ = this.player.state.facingZ;
@@ -1118,12 +1126,15 @@ class WildhearthGame {
         cz,
         this.fpsSmooth
       );
+      const holdingWand = this.inventory.getActiveItem()?.toolKind === 'wand';
       this.hud.updateMagicHud(
         this.player.state.mana,
         this.player.state.maxMana,
         this.player.state.manaRegen,
         this.magic.getSpellSnapshots(),
-        this.player.state.nearEnchantTable
+        this.player.state.nearEnchantTable,
+        holdingWand,
+        this.selectedSpellId
       );
       this.hud.updateMultiplayerHud(
         this.net.getStatus(this.player.state.x, this.player.state.z, biome)
