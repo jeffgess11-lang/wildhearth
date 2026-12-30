@@ -1,0 +1,187 @@
+{
+  "farming": {
+    "waterDurationSec": 90,
+    "dewyAdjacentChance": 0.45,
+    "rainAutoWaterIntervalSec": 1.2,
+    "crops": {
+      "sunwheat": {
+        "name": "Sunwheat",
+        "seedKey": "seed_sunwheat",
+        "seedName": "Sunwheat Seeds",
+        "stageSeconds": 10,
+        "baseYield": 1,
+        "preferredBiome": "sunmeadow",
+        "biomeSpeedMult": 1.35,
+        "primaryColor": "#f4c542",
+        "accentColor": "#fff3a8",
+        "baseValue": 26,
+        "defaultTags": ["Sun-Baked"]
+      },
+      "glowcap_crop": {
+        "name": "Cultivated Glowcap",
+        "seedKey": "seed_glowcap",
+        "seedName": "Glowcap Spores",
+        "stageSeconds": 13,
+        "baseYield": 1,
+        "preferredBiome": "mistwood",
+        "biomeSpeedMult": 1.4,
+        "primaryColor": "#4ef2d6",
+        "accentColor": "#c98fff",
+        "baseValue": 42,
+        "defaultTags": ["Bioluminescent", "Ley-Touched"]
+      },
+      "starberry": {
+        "name": "Starberry Bush",
+        "seedKey": "seed_starberry",
+        "seedName": "Starberry Seeds",
+        "stageSeconds": 12,
+        "baseYield": 2,
+        "preferredBiome": "sunmeadow",
+        "biomeSpeedMult": 1.25,
+        "primaryColor": "#ff6e8a",
+        "accentColor": "#ffe680",
+        "baseValue": 34,
+        "defaultTags": ["Dewy", "Sun-Baked"]
+      },
+      "mist_lotus": {
+        "name": "Mist-Lotus",
+        "seedKey": "seed_mist_lotus",
+        "seedName": "Mist-Lotus Bulbs",
+        "stageSeconds": 16,
+        "baseYield": 1,
+        "preferredBiome": "mistwood",
+        "biomeSpeedMult": 1.5,
+        "primaryColor": "#9d7eff",
+        "accentColor": "#78f7ff",
+        "baseValue": 65,
+        "defaultTags": ["Dewy", "Ley-Touched", "Bioluminescent"]
+      }
+    }
+  },
+  "mana": {
+    "maxMana": 100,
+    "baseRegenPerSec": 3.5,
+    "mistwoodBonusRegen": 2.4,
+    "waystoneProximityRadius": 6.5,
+    "waystoneBonusRegen": 5.5,
+    "leyTouchedItemBonus": 0.9,
+    "leySiphonEnchantBonus": 3.2
+  },
+  "spells": {
+    "raincloud": {
+      "id": "raincloud",
+      "name": "Raincloud Summon",
+      "hotkey": "Z",
+      "manaCost": 22,
+      "cooldownSec": 4.5,
+      "durationSec": 6.0,
+      "radiusTiles": 2,
+      "color": "#5ec7ff",
+      "description": "Summons a cozy hovering raincloud that waters a 5x5 patch of soil."
+    },
+    "blink": {
+      "id": "blink",
+      "name": "Blink Step",
+      "hotkey": "X",
+      "manaCost": 14,
+      "cooldownSec": 2.0,
+      "dashDistance": 4.6,
+      "color": "#c084ff",
+      "description": "Vanish in a burst of starlight and dash cleanly forward."
+    },
+    "fireball": {
+      "id": "fireball",
+      "name": "Hearth Fireball",
+      "hotkey": "V",
+      "manaCost": 18,
+      "cooldownSec": 2.5,
+      "speed": 13.5,
+      "maxRange": 11.0,
+      "cookRadius": 2.4,
+      "color": "#ff7a33",
+      "description": "Launches a warm ember orb that cooks nearby dropped fish/crops on impact."
+    },
+    "lantern_wisp": {
+      "id": "lantern_wisp",
+      "name": "Lantern Wisp",
+      "hotkey": "B",
+      "manaCost": 20,
+      "cooldownSec": 6.0,
+      "durationSec": 35.0,
+      "lightIntensity": 5.5,
+      "color": "#ffe270",
+      "description": "Calls a friendly glowing wisp that orbits you and lights dark nights."
+    },
+    "rapid_bloom": {
+      "id": "rapid_bloom",
+      "name": "Rapid Bloom",
+      "hotkey": "N",
+      "manaCost": 28,
+      "cooldownSec": 5.5,
+      "radiusTiles": 3,
+      "stagesGained": 1,
+      "color": "#6ee7a8",
+      "description": "Sends a golden-green pulse that advances nearby watered crops by +1 growth stage."
+    },
+    "frost_nova": {
+      "id": "frost_nova",
+      "name": "Frost Nova",
+      "hotkey": "G",
+      "manaCost": 26,
+      "cooldownSec": 6.0,
+      "radiusTiles": 3,
+      "freezeDurationSec": 18.0,
+      "color": "#8ae8ff",
+      "description": "Crystallizes nearby water tiles into walkable ice bridges for 18 seconds."
+    }
+  },
+  "enchanting": {
+    "tablePosition": { "x": -1.8, "z": -1.4 },
+    "interactRadius": 3.4,
+    "manaCost": 15,
+    "enchantments": {
+      "auto_replant": {
+        "id": "auto_replant",
+        "name": "Auto-Replant",
+        "compatibleTools": ["hoe"],
+        "auraColor": "#6ee7a8",
+        "description": "Harvesting mature crops automatically replants fresh seeds in place."
+      },
+      "multi_harvest": {
+        "id": "multi_harvest",
+        "name": "Multi-Harvest",
+        "compatibleTools": ["hoe", "basket"],
+        "auraColor": "#ffd166",
+        "description": "Grants +1 bonus crop yield and harvests adjacent ripe tiles."
+      },
+      "infinite_water": {
+        "id": "infinite_water",
+        "name": "Infinite-Water",
+        "compatibleTools": ["watering_can"],
+        "auraColor": "#5ad6ff",
+        "description": "Never runs dry and waters a wide 3x3 cross of soil per pour."
+      },
+      "lucky_catch": {
+        "id": "lucky_catch",
+        "name": "Lucky-Catch",
+        "compatibleTools": ["fishing_rod"],
+        "auraColor": "#c68aff",
+        "description": "+35% rare/mythic fishing odds and wider catch sweet spot."
+      },
+      "ley_siphon": {
+        "id": "ley_siphon",
+        "name": "Ley-Siphoning",
+        "compatibleTools": ["lantern", "fishing_rod", "hoe", "watering_can"],
+        "auraColor": "#64ffe6",
+        "description": "Draws wild ley energy, boosting passive mana regeneration."
+      },
+      "glowing_edge": {
+        "id": "glowing_edge",
+        "name": "Starlight Aura",
+        "compatibleTools": ["hoe", "watering_can", "fishing_rod", "lantern", "basket"],
+        "auraColor": "#ffbe55",
+        "description": "Infuses the tool with warm golden starlight and +20% value."
+      }
+    }
+  }
+}

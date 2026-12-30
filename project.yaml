@@ -1,0 +1,15 @@
+schema_version: 1
+
+framework:
+  source: Donchitos/Claude-Code-Game-Studios
+  version: 1.3.0
+
+project:
+  name: "multiplayer chill game"
+
+engine:
+  name: Web
+  starter: three
+  language: TypeScript
+  build: vite
+  test: vitest

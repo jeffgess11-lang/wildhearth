@@ -1,0 +1,103 @@
+{
+  "biomes": {
+    "sunmeadow": {
+      "name": "Sunmeadow",
+      "icon": "☀",
+      "accent": "#f5c86b",
+      "fogTint": "#cbe7fa",
+      "manaRegenBonus": 0.0,
+      "luckBonus": 0.0,
+      "tagline": "Golden rolling fields, wild wheat, and warm fishing waters."
+    },
+    "mistwood": {
+      "name": "Mistwood",
+      "icon": "✦",
+      "accent": "#62ebd6",
+      "fogTint": "#2c4b59",
+      "manaRegenBonus": 2.4,
+      "luckBonus": 0.1,
+      "tagline": "Ancient glowing pines, bioluminescent mushrooms, and moss shrines."
+    },
+    "amber_dunes": {
+      "name": "Amber Dunes",
+      "icon": "🏜",
+      "accent": "#ffad52",
+      "fogTint": "#e8ba82",
+      "manaRegenBonus": 0.8,
+      "luckBonus": 0.12,
+      "tagline": "Sun-warmed golden dunes, emerald oasis ponds, and glass relics."
+    },
+    "frostpeak": {
+      "name": "Frostpeak",
+      "icon": "❄",
+      "accent": "#8ee6ff",
+      "fogTint": "#b8d9f0",
+      "manaRegenBonus": 1.6,
+      "luckBonus": 0.15,
+      "tagline": "Alpine pines, steaming hot springs, crystal ore, and ice fishing."
+    },
+    "bogwhisper": {
+      "name": "Bogwhisper",
+      "icon": "🌿",
+      "accent": "#7cf29c",
+      "fogTint": "#284d46",
+      "manaRegenBonus": 2.0,
+      "luckBonus": 0.18,
+      "tagline": "Bioluminescent willow marsh brimming with rare alchemy reagents."
+    },
+    "astral_hollow": {
+      "name": "Astral Hollow",
+      "icon": "✧",
+      "accent": "#c88aff",
+      "fogTint": "#37275c",
+      "manaRegenBonus": 4.8,
+      "luckBonus": 0.35,
+      "tagline": "High ley-line sanctuary of floating shards and mythic enchantments."
+    }
+  },
+  "multiplayer": {
+    "wsPort": 8787,
+    "positionSyncHz": 12,
+    "proximityBuffRadius": 6.5,
+    "proximityManaBonus": 3.0,
+    "proximityLuckBonus": 0.15,
+    "cloakColors": ["#3a8f6e", "#5b7ee6", "#d96b6b", "#9b6be6", "#d99b38", "#3ea8a8"]
+  },
+  "cauldron": {
+    "position": { "x": 0.6, "z": -1.3 },
+    "interactRadius": 3.2,
+    "minIngredients": 2,
+    "maxIngredients": 4
+  },
+  "waystones": {
+    "placeCostGold": 60,
+    "starterWaystones": [
+      { "id": "ws_home", "name": "Wildhearth Clearing", "biome": "sunmeadow", "x": 4.5, "z": 0.6 },
+      { "id": "ws_mist", "name": "Mistwood Glade", "biome": "mistwood", "x": -22, "z": -22 },
+      { "id": "ws_dunes", "name": "Amber Oasis", "biome": "amber_dunes", "x": 36, "z": 24 },
+      { "id": "ws_frost", "name": "Frostpeak Springs", "biome": "frostpeak", "x": -28, "z": 34 },
+      { "id": "ws_bog", "name": "Bogwhisper Lanterns", "biome": "bogwhisper", "x": 30, "z": -30 },
+      { "id": "ws_astral", "name": "Astral Ley Spire", "biome": "astral_hollow", "x": -48, "z": -48 }
+    ]
+  },
+  "merchant": {
+    "name": "Bramble the Wandering Peddler",
+    "speed": 1.35,
+    "pauseSeconds": 18,
+    "interactRadius": 3.8,
+    "route": [
+      { "x": -3.2, "z": 3.5 },
+      { "x": 5.5, "z": -3.8 },
+      { "x": -12.0, "z": -10.5 },
+      { "x": 2.5, "z": 4.2 }
+    ],
+    "shopItems": [
+      { "id": "buy_sunwheat", "kind": "seed", "cropId": "sunwheat", "count": 4, "price": 18, "label": "Sunwheat Seeds ×4" },
+      { "id": "buy_starberry", "kind": "seed", "cropId": "starberry", "count": 4, "price": 26, "label": "Starberry Seeds ×4" },
+      { "id": "buy_glowcap", "kind": "seed", "cropId": "glowcap_crop", "count": 4, "price": 34, "label": "Glowcap Spores ×4" },
+      { "id": "buy_lotus", "kind": "seed", "cropId": "mist_lotus", "count": 3, "price": 52, "label": "Mist-Lotus Bulbs ×3" },
+      { "id": "buy_ley_shard", "kind": "ley_shard", "count": 2, "price": 45, "label": "Ley Crystal Shards ×2" },
+      { "id": "buy_waystone", "kind": "waystone_kit", "count": 1, "price": 60, "label": "Portable Waystone" }
+    ]
+  }
+}
