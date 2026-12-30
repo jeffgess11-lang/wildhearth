@@ -6,16 +6,22 @@ import {
   BIOME_LABELS,
   RARITY_COLORS,
   type BiomeId,
+  type BuildingKind,
   type ChunkData,
   type EnchantmentId,
+  type SkillId,
   type SpellId,
+  type UltimateId,
 } from './core/types';
 import { AlchemySystem } from './gameplay/AlchemySystem';
+import { BossSystem } from './gameplay/BossSystem';
+import { CityBuilderSystem } from './gameplay/CityBuilderSystem';
 import { EnchantingSystem } from './gameplay/EnchantingSystem';
 import { FarmingSystem } from './gameplay/FarmingSystem';
 import { FishingSystem } from './gameplay/FishingSystem';
 import { MagicSystem, type MagicWorldHooks } from './gameplay/MagicSystem';
 import { PlayerController } from './gameplay/PlayerController';
+import { ProgressionSystem } from './gameplay/ProgressionSystem';
 import { WorldItemManager } from './gameplay/WorldItems';
 import { WorldLifeSystem } from './gameplay/WorldLifeSystem';
 import { LivingCodex } from './items/Codex';
@@ -33,10 +39,10 @@ import { ChunkManager } from './world/ChunkManager';
 import { WorldGenerator } from './world/WorldGenerator';
 
 /**
- * Wildhearth — Complete Vertical Slice (Phases 1 + 2 + 3)
- * Orchestrates 6-Biome Chunked HD-2D World, Procedural Items/Fish/Alchemy,
- * Farming, Mana & 6 Spells, Arcane Enchanting, Waystone Fast Travel,
- * Wandering Merchant Caravan, and Real-Time WebSocket Co-op Multiplayer.
+ * Wildhearth — Full Sandbox Orchestrator (Phases 1–4)
+ * Coordinates 6-Biome HD-2D World, Fishing, Farming, Magic & 4 God-Tier Ultimates,
+ * 6 Regional Biome Bosses, Quests & Ascension Skill Tree, City Builder,
+ * Enchanting, Cauldron Alchemy, Waystones, Wandering Merchant, and WebSocket Co-op.
  */
 class WildhearthGame {
   private readonly events = new EventBus();
@@ -63,6 +69,9 @@ class WildhearthGame {
   private readonly enchanting: EnchantingSystem;
   private readonly alchemy: AlchemySystem;
   private readonly worldLife: WorldLifeSystem;
+  private readonly progression: ProgressionSystem;
+  private readonly bosses: BossSystem;
+  private readonly cityBuilder: CityBuilderSystem;
   private readonly magicHooks: MagicWorldHooks;
   private readonly enchantTableLight: THREE.PointLight;
   private readonly cauldronLight: THREE.PointLight;
@@ -76,12 +85,14 @@ class WildhearthGame {
   private campfireFrameIdx = 0;
   private musicNoteCursor = 0;
   private selectedSpellId: SpellId = 'fireball';
+  private activeBuildKind: BuildingKind | null = null;
+  private biomeFreezeRemaining = 0;
   private lastPointerWorld = new THREE.Vector3(5, 0, 5);
   private pointerAimValid = false;
   private applyingRemoteFarmDelta = false;
 
   constructor(canvas: HTMLCanvasElement) {
-    console.info('[Wildhearth] Initializing Full Sandbox (6 Biomes + Farming + Magic + Co-op)...');
+    console.info('[Wildhearth] Initializing Ascension Sandbox (Bosses, Quests, Powers, City Builder, Co-op)...');
 
     this.inventory = new Inventory(this.itemGen.createStarterTools());
 
@@ -108,7 +119,7 @@ class WildhearthGame {
       onChunkUnloaded: (key) => this.handleChunkUnloaded(key),
     });
 
-    // Real-Time WebSocket Multiplayer Client (clean solo fallback if server offline)
+    // Real-Time WebSocket Multiplayer Client
     this.net = new MultiplayerClient(this.hd2d.scene, this.atlas, this.events, this.particles, {
       onFarmDelta: (action, wx, wz, cropId) => {
         this.applyingRemoteFarmDelta = true;
@@ -136,7 +147,7 @@ class WildhearthGame {
       },
     });
 
-    // Gameplay Systems (Phase 1 + 2 + 3 Studio Modules)
+    // Gameplay Systems (Phases 1–4 Studio Modules)
     this.player = new PlayerController(this.hd2d.scene, this.atlas, this.events, this.net.playerName);
     this.fishing = new FishingSystem(
       this.hd2d.scene,
@@ -163,15 +174,36 @@ class WildhearthGame {
       this.particles,
       this.itemGen
     );
+    this.progression = new ProgressionSystem(this.events);
+    this.progression.syncPlayer(this.player.state);
+    this.bosses = new BossSystem(
+      this.hd2d.scene,
+      this.atlas,
+      this.events,
+      this.particles,
+      this.itemGen,
+      this.worldItems
+    );
+    this.cityBuilder = new CityBuilderSystem(
+      this.hd2d.scene,
+      this.atlas,
+      this.events,
+      this.particles
+    );
 
-    // Allow walking across Frost Nova frozen water tiles!
-    this.chunks.setWalkableOverride((wx, wz) => this.magic.isFrozenWater(wx, wz));
+    // Allow walking across Frost Nova / Biome Freeze ice AND player-built Stone Bridges!
+    this.chunks.setWalkableOverride(
+      (wx, wz) => this.magic.isFrozenWater(wx, wz) || this.cityBuilder.isWalkableBridge(wx, wz)
+    );
 
     this.magicHooks = {
       waterArea: (cx, cz, radiusTiles, elapsed) => this.farming.waterArea(cx, cz, radiusTiles, elapsed),
       advanceCrops: (cx, cz, radiusTiles, stages, elapsed) =>
         this.farming.advanceNearbyCrops(cx, cz, radiusTiles, stages, elapsed),
       cookNearbyItems: (x, z, radius) => this.worldItems.cookItemsNear(x, z, radius),
+      damageBossesNear: (x, z, radius, dmg, chill) =>
+        this.bosses.damageBossesNear(x, z, radius, dmg, chill),
+      hasSkill: (id) => this.progression.hasSkill(id),
       isWalkableTile: (wx, wz) => this.chunks.isWalkable(wx, wz),
       getElevationAt: (wx, wz) => this.chunks.getElevationAt(wx, wz),
       getWaterDepthAt: (wx, wz) => this.chunks.getWaterDepthAt(wx, wz),
@@ -196,6 +228,7 @@ class WildhearthGame {
       onCycleWeather: () => this.cycleWeather(),
       onToggleMute: () => this.sound.toggleMute(),
       onSelectHotbar: (idx) => {
+        this.activeBuildKind = null;
         this.inventory.setActiveSlot(idx);
         this.player.state.activeSlot = idx;
       },
@@ -214,6 +247,15 @@ class WildhearthGame {
       onBuyMerchant: (offerId) => this.buyFromMerchant(offerId),
       onSellSlot: (slot) => this.sellToMerchant(slot),
       onPlayMusicNote: () => this.playCozyMusicNote(),
+      onClaimQuest: (questId) => this.progression.claimQuest(questId, this.player.state),
+      onWarpToBoss: (biome) => this.warpToBiomeBoss(biome),
+      onUnlockSkill: (skillId) => this.unlockSkill(skillId),
+      onCastUltimate: (ultimateId) => this.castUltimate(ultimateId),
+      onSelectBuildKind: (kind) => {
+        this.activeBuildKind = kind;
+        if (kind) this.hud.setModal('none');
+      },
+      onConjureCity: () => this.castUltimate('city_genesis'),
       onVirtualMove: (x, z) => this.player.setVirtualStick(x, z),
       onVirtualAction: (down) => {
         this.sound.unlock();
@@ -231,12 +273,12 @@ class WildhearthGame {
 
     this.hud.showToast(
       'Welcome to Wildhearth',
-      'Explore all 6 biomes via Warp (P), brew at the Cauldron (U), trade with Bramble (O), or click Invite for Co-op!',
+      'Open ☰ Menu for Quests & Bosses (L), Powers (Y), and City Building (8)!',
       '#f5c86b'
     );
 
     this.hd2d.renderer.setAnimationLoop(() => this.frame());
-    console.info('[Wildhearth] Ready — 60 FPS co-op sandbox active.');
+    console.info('[Wildhearth] Ready — 60 FPS Ascension sandbox active.');
   }
 
   private handleChunkLoaded(chunk: ChunkData): void {
@@ -273,6 +315,9 @@ class WildhearthGame {
       if (item.templateKey === 'ley_shard' || item.templateKey === 'astral_prism') {
         this.player.state.mana = Math.min(this.player.state.maxMana, this.player.state.mana + 20);
       }
+      if (isNewCodex) {
+        this.progression.grantXp(this.progression.xpRewards.codex, this.player.state);
+      }
       this.hud.showToast(
         `${isNewCodex ? '★ New Codex: ' : 'Picked up '}${item.name}`,
         `${item.rarity.toUpperCase()} · ${item.tags.join(', ')}`,
@@ -288,6 +333,7 @@ class WildhearthGame {
     this.events.on('alchemy:crafted', ({ item }) => {
       this.sound.playAlchemy();
       this.player.triggerBounce(0.28);
+      this.progression.grantXp(this.progression.xpRewards.alchemy, this.player.state);
       const cp = this.alchemy.getCauldronPosition();
       this.particles.spawnBurst(cp.x, this.player.state.y + 1.0, cp.z, 26, item.accentColor, 3.0, 3.8, 6.0, 1.8);
       this.hud.showToast(`🍲 Brewed ${item.name}!`, item.buffSummary ?? `${item.tags.join(', ')}`, RARITY_COLORS[item.rarity]);
@@ -320,6 +366,78 @@ class WildhearthGame {
     this.events.on('waystone:placed', ({ waystone }) => {
       this.sound.playEnchant();
       this.hud.showToast(`✦ Anchored ${waystone.name}`, 'Available to everyone in your room via Warp (P)!', '#62ebd6');
+    });
+
+    // Phase 4: Bosses, Quests, Leveling & City Building Events
+    this.events.on('boss:damaged', ({ damage }) => {
+      this.sound.playHarvest();
+      this.hd2d.addShake(0.1);
+      if (damage >= 70) {
+        this.hud.showToast(`💥 Critical Arcane Hit (-${damage} HP)!`, undefined, '#ffbe55');
+      }
+    });
+
+    this.events.on('boss:defeated', ({ bossId, name, xp, gold, ap }) => {
+      this.sound.playBossDefeat();
+      this.hd2d.addShake(0.32);
+      this.player.triggerBounce(0.35);
+      const goldMult = this.progression.hasSkill('golden_touch') ? 2 : 1;
+      this.player.state.gold += gold * goldMult;
+      this.player.state.ap += ap;
+      this.progression.recordGoal('defeat_boss', bossId, 1);
+      this.progression.grantXp(xp, this.player.state);
+      this.hud.showToast(
+        `⚔ Defeated ${name}!`,
+        `+${xp} XP · +${gold * goldMult}g · +${ap} AP · Mythic Loot Dropped!`,
+        '#ffbe55'
+      );
+    });
+
+    this.events.on('boss:playerHit', ({ bossName, manaDrain }) => {
+      this.sound.playEscape();
+      this.hd2d.addShake(0.2);
+      this.player.state.mana = Math.max(0, this.player.state.mana - manaDrain);
+      this.hud.showToast(`${bossName} struck you!`, `-${manaDrain} Mana — dodge with Blink Step (X)!`, '#ff7a6b');
+    });
+
+    this.events.on('progression:levelUp', ({ level, ap, maxMana }) => {
+      this.sound.playLevelUp();
+      this.particles.spawnBurst(this.player.state.x, this.player.state.y + 1.1, this.player.state.z, 34, '#ffe270', 3.8, 4.4, 5.5, 2.0);
+      this.hud.showToast(
+        `★ LEVEL UP — Level ${level}!`,
+        `+1 Ascension Point (${ap} AP ready) · Max Mana ${maxMana} · Press Y to upgrade!`,
+        '#ffe270'
+      );
+    });
+
+    this.events.on('progression:skillUnlocked', ({ name, color }) => {
+      this.sound.playEnchant();
+      this.particles.spawnBurst(this.player.state.x, this.player.state.y + 1.1, this.player.state.z, 28, color, 3.4, 4.0, 5.5, 1.9);
+      this.hud.showToast(`⚡ Power Unlocked: ${name}!`, undefined, color);
+    });
+
+    this.events.on('progression:questCompleted', ({ title }) => {
+      this.sound.playPickup('epic');
+      this.hud.showToast(`⚔ Quest Complete: ${title}`, 'Open Quests (L) to claim XP, Gold & AP!', '#6ee7a8');
+    });
+
+    this.events.on('progression:questClaimed', ({ title, xp, gold, ap }) => {
+      this.sound.playLevelUp();
+      this.hud.showToast(`★ Claimed: ${title}`, `+${xp} XP · +${gold}g · +${ap} AP`, '#ffe270');
+    });
+
+    this.events.on('city:built', ({ kind, isCityGenesis }) => {
+      if (isCityGenesis) {
+        this.sound.playUltimate();
+        this.progression.recordGoal('build_structure', undefined, 3);
+        this.progression.grantXp(120, this.player.state);
+        this.hud.showToast('🏰 CITY GENESIS COMPLETE!', 'An entire illuminated town rose from nothing!', '#ffe270');
+      } else {
+        this.sound.playBuild();
+        this.progression.recordGoal('build_structure', kind, 1);
+        const xpGain = this.progression.hasSkill('district_conjurer') ? 25 : this.progression.xpRewards.build;
+        this.progression.grantXp(xpGain, this.player.state);
+      }
     });
 
     this.events.on('net:peerJoined', ({ name }) => {
@@ -357,12 +475,14 @@ class WildhearthGame {
     this.events.on('farm:planted', ({ wx, wz, cropId }) => {
       this.sound.playPlant();
       this.player.triggerBounce(0.14);
+      this.progression.recordGoal('plant_crop', cropId, 1);
       if (!this.applyingRemoteFarmDelta) this.net.sendFarmDelta('plant', wx, wz, cropId);
     });
 
     this.events.on('farm:harvested', ({ wx, wz, count, replanted }) => {
       this.sound.playHarvest();
       this.player.triggerBounce(0.24);
+      this.progression.grantXp(this.progression.xpRewards.harvest * count, this.player.state);
       if (!this.applyingRemoteFarmDelta) this.net.sendFarmDelta('harvest', wx, wz);
       if (replanted) {
         this.hud.showToast('✦ Auto-Replant Triggered!', `Harvested ×${count} and replanted fresh seeds.`, '#6ee7a8');
@@ -371,6 +491,7 @@ class WildhearthGame {
 
     this.events.on('magic:cast', ({ spellId, x, z, color }) => {
       this.sound.playSpell(spellId);
+      this.progression.recordGoal('cast_spell', spellId, 1);
       this.net.sendSpellFx(spellId, x, z, color);
     });
 
@@ -382,6 +503,7 @@ class WildhearthGame {
       this.sound.playEnchant();
       this.hd2d.addShake(0.14);
       this.player.triggerBounce(0.3);
+      this.progression.grantXp(this.progression.xpRewards.enchant, this.player.state);
       const pos = this.enchanting.getTablePosition();
       this.particles.spawnBurst(pos.x, this.player.state.y + 1.2, pos.z, 32, auraColor, 3.6, 4.2, 6.0, 1.9);
       this.hud.showToast(`✦ Infused ${tool.name}!`, 'Visible arcane power infused into your tool.', auraColor);
@@ -405,6 +527,7 @@ class WildhearthGame {
       this.sound.playCatchFanfare(item.rarity);
       this.player.triggerBounce(0.32);
       this.hd2d.addShake(0.16);
+      this.progression.grantXp(this.progression.xpRewards.fish, this.player.state);
       const manaGain = item.rarity === 'mythic' ? 35 : item.rarity === 'epic' ? 25 : 12;
       this.player.state.mana = Math.min(this.player.state.maxMana, this.player.state.mana + manaGain);
       this.hud.showToast(
@@ -463,7 +586,6 @@ class WildhearthGame {
     };
 
     window.addEventListener('keydown', (e) => {
-      // Never hijack typing inside Invite Drawer / Name / Room inputs
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
         return;
@@ -473,7 +595,9 @@ class WildhearthGame {
       if (e.repeat) return;
 
       if (e.code === 'Escape') {
-        if (this.hud.isModalOpen()) {
+        if (this.activeBuildKind) {
+          this.activeBuildKind = null;
+        } else if (this.hud.isModalOpen()) {
           this.hud.setModal('none');
         } else if (this.fishing.isBusy()) {
           this.fishing.cancel('cancelled');
@@ -504,6 +628,18 @@ class WildhearthGame {
       }
       if (e.code === 'KeyO') {
         this.hud.toggleModal('merchant');
+        return;
+      }
+      if (e.code === 'KeyL') {
+        this.hud.toggleModal('quests');
+        return;
+      }
+      if (e.code === 'KeyY') {
+        this.hud.toggleModal('powers');
+        return;
+      }
+      if (e.code === 'Digit8') {
+        this.hud.toggleModal('build');
         return;
       }
       if (e.code === 'KeyH') {
@@ -539,6 +675,7 @@ class WildhearthGame {
       if (e.code.startsWith('Digit')) {
         const n = Number(e.code.slice(5)) - 1;
         if (n >= 0 && n < 6) {
+          this.activeBuildKind = null;
           this.inventory.setActiveSlot(n);
           this.player.state.activeSlot = n;
         }
@@ -635,6 +772,30 @@ class WildhearthGame {
     const active = this.inventory.getActiveItem();
     const biome = this.chunks.getBiomeAt(this.player.state.x, this.player.state.z);
 
+    // 0. City Build Mode: place selected structure cleanly at cursor or ahead of player!
+    if (this.activeBuildKind) {
+      const bx =
+        fromPointer && this.pointerAimValid
+          ? this.lastPointerWorld.x
+          : this.player.state.x + this.player.state.facingX * 2.4;
+      const bz =
+        fromPointer && this.pointerAimValid
+          ? this.lastPointerWorld.z
+          : this.player.state.z + this.player.state.facingZ * 2.4;
+      const placed = this.cityBuilder.placeBuilding(
+        this.activeBuildKind,
+        bx,
+        bz,
+        this.player.state,
+        this.chunks,
+        this.progression.hasSkill('master_mason')
+      );
+      if (!placed) {
+        this.hud.showToast('Cannot Conjure Yet', 'Need more Mana (or unlock Master Mason in Powers Y for Castle Keep).', '#ff9f6b');
+      }
+      return;
+    }
+
     if (this.fishing.isBusy()) {
       this.fishing.onActionPress(
         this.sky.state.phase,
@@ -712,7 +873,7 @@ class WildhearthGame {
           active.waterCharges = Math.max(0, active.waterCharges - 1);
         }
       } else {
-        this.hud.showToast('No Tilled Soil Here', 'Use your Garden Hoe (2) to till grass first.', '#b7b3a8');
+        this.hud.showToast('No Tilled Soil Here', 'Use your Garden Hoe (3) to till grass first.', '#b7b3a8');
       }
       return;
     }
@@ -727,7 +888,7 @@ class WildhearthGame {
       if (this.farming.plant(wx, wz, active.cropId)) {
         this.inventory.consumeOneAt(this.inventory.activeHotbarIndex);
       } else {
-        this.hud.showToast('Need Empty Tilled Soil', 'Till grass with your Garden Hoe (2), then plant your seeds!', '#b7b3a8');
+        this.hud.showToast('Need Empty Tilled Soil', 'Till grass with your Garden Hoe (3), then plant your seeds!', '#b7b3a8');
       }
       return;
     }
@@ -809,6 +970,72 @@ class WildhearthGame {
       }
     }
     this.magic.castSpell(spellId, this.player.state, dirX, dirZ, this.elapsed, this.magicHooks);
+  }
+
+  private unlockSkill(skillId: SkillId): void {
+    const res = this.progression.unlockSkill(skillId, this.player.state);
+    if (!res.success) {
+      this.hud.showToast('Cannot Unlock', res.message, '#ff8a6b');
+    }
+  }
+
+  private castUltimate(ultimateId: UltimateId): void {
+    if (!this.progression.hasSkill(ultimateId)) {
+      this.hud.showToast('Ultimate Locked', 'Unlock this Tier 3 power in Powers & Upgrades (Y) first!', '#ff9f6b');
+      return;
+    }
+
+    this.hud.setModal('none');
+    this.events.emit('ultimate:cast', { id: ultimateId, x: this.player.state.x, z: this.player.state.z });
+
+    if (ultimateId === 'biome_freeze') {
+      this.biomeFreezeRemaining = 45;
+      this.magic.castBiomeFreeze(this.player.state, this.elapsed, this.magicHooks);
+      this.bosses.chillAllBosses(12, 95);
+      this.progression.recordGoal('biome_freeze', undefined, 1);
+      this.sound.playUltimate();
+      this.hud.showToast('🌨️ BIOME FREEZE UNLEASHED!', 'All waters flash-frozen & aurora snowfall blankets the biome for 45s!', '#8ee6ff');
+    } else if (ultimateId === 'meteor_shower') {
+      this.magic.castMeteorShower(this.player.state, this.magicHooks);
+      this.sound.playUltimate();
+      this.hud.showToast('☄️ METEOR SHOWER!', '7 blazing arcane meteors rain down on the battlefield!', '#ffbe55');
+    } else if (ultimateId === 'city_genesis') {
+      this.cityBuilder.conjureEntireCity(
+        this.player.state.x,
+        this.player.state.z,
+        this.player.state,
+        this.chunks
+      );
+    } else if (ultimateId === 'world_bloom') {
+      const cx = Math.floor(this.player.state.x);
+      const cz = Math.floor(this.player.state.z);
+      this.farming.advanceNearbyCrops(cx, cz, 24, 3, this.elapsed);
+      const biome = this.chunks.getBiomeAt(this.player.state.x, this.player.state.z);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const item = this.itemGen.generateForageItem(biome, 0.85);
+        this.worldItems.spawnWorldItem(
+          item,
+          this.player.state.x + Math.cos(a) * 2.2,
+          this.player.state.y + 1.2,
+          this.player.state.z + Math.sin(a) * 2.2,
+          Math.cos(a) * 1.8,
+          4.2,
+          Math.sin(a) * 1.8,
+          0.6
+        );
+      }
+      this.sound.playUltimate();
+      this.particles.spawnBurst(this.player.state.x, this.player.state.y + 1.0, this.player.state.z, 48, '#ff9ec4', 5.5, 4.5, 5.0, 2.0);
+      this.hud.showToast('🌸 WORLD BLOOM!', 'All crops matured instantly & rare harvest treasures rained down!', '#ff9ec4');
+    }
+  }
+
+  private warpToBiomeBoss(biome: BiomeId): void {
+    const ws = this.worldLife.getWaystones().find((w) => w.biome === biome);
+    if (ws) {
+      this.teleportToWaystone(ws.id);
+    }
   }
 
   private applyEnchantment(toolSlot: number, catalystSlot: number, enchantmentId: EnchantmentId): void {
@@ -986,6 +1213,10 @@ class WildhearthGame {
         this.fpsSmooth += (1 / dt - this.fpsSmooth) * 0.08;
       }
 
+      if (this.biomeFreezeRemaining > 0) {
+        this.biomeFreezeRemaining = Math.max(0, this.biomeFreezeRemaining - dt);
+      }
+
       // 1. Player, Chunk Streaming & Proximity Checks
       const movementLocked = this.hud.isModalOpen() || this.fishing.isBusy();
       this.player.update(dt, this.chunks, movementLocked);
@@ -1015,20 +1246,26 @@ class WildhearthGame {
       const { nearbyFriends } = this.net.update(dt, this.elapsed, this.player.state.x, this.player.state.z);
       this.player.state.cozyProximityFriends = nearbyFriends;
 
-      // Extra mana regen from Astral Hollow / other biomes, Hot Springs, and Cozy Proximity Friends!
       const extraRegen =
         (biome !== 'mistwood' ? phase3Config.biomes[biome]?.manaRegenBonus ?? 0 : 0) +
         (nearbyFriends > 0 ? phase3Config.multiplayer.proximityManaBonus : 0) +
-        (tileNow.kind === 'hot_spring' ? 8.0 : 0);
+        (tileNow.kind === 'hot_spring' ? 8.0 : 0) +
+        this.cityBuilder.getNearbyAuraRegen(
+          this.player.state.x,
+          this.player.state.z,
+          this.progression.hasSkill('district_conjurer')
+        );
       if (extraRegen > 0) {
         this.player.state.mana = Math.min(this.player.state.maxMana, this.player.state.mana + extraRegen * dt);
       }
 
-      // 3. Farming, Magic, World Life (Merchant) & Fishing Loops
+      // 3. Farming, Magic, Bosses, City Builder, World Life & Fishing Loops
       this.farming.update(dt, this.elapsed, this.chunks, this.sky.state.weather === 'rain');
       this.magic.update(dt, this.elapsed, this.player.state, biome, this.inventory, this.magicHooks);
       if (extraRegen > 0) this.player.state.manaRegen += extraRegen;
 
+      this.bosses.update(dt, this.elapsed, this.player.state, this.chunks);
+      this.cityBuilder.update(dt, this.elapsed);
       this.worldLife.update(dt, this.elapsed, this.chunks);
       this.fishing.update(
         dt,
@@ -1058,7 +1295,8 @@ class WildhearthGame {
         () => this.sound.playBounce()
       );
 
-      // 5. Dynamic Day/Night Lighting, Weather & Shaders
+      // 5. Dynamic Day/Night Lighting, Weather & Biome Freeze Atmosphere
+      const freezeActive = this.biomeFreezeRemaining > 0;
       this.sky.update(
         dt,
         this.elapsed,
@@ -1067,7 +1305,8 @@ class WildhearthGame {
         this.player.state.z,
         biome,
         this.player.state.lanternOn,
-        this.inventory.hasBioluminescentGlow()
+        this.inventory.hasBioluminescentGlow(),
+        freezeActive
       );
 
       this.enchantTableLight.intensity = 1.9 + Math.sin(this.elapsed * 2.8) * 0.45;
@@ -1095,7 +1334,8 @@ class WildhearthGame {
         biome,
         this.sky.state.phase,
         this.sky.state.weather,
-        this.sky.state.weatherIntensity
+        this.sky.state.weatherIntensity,
+        freezeActive
       );
 
       // 6. Wind sway & crackling campfires
@@ -1131,7 +1371,7 @@ class WildhearthGame {
       );
       this.hd2d.render();
 
-      // 8. HUD Sync (including clean Online/Invite tab + Gold + Phase 3 proximity indicators!)
+      // 8. HUD Sync (Decluttered Play Mode + Boss Bar + Progression)
       const { cx, cz } = ChunkManager.worldToChunk(this.player.state.x, this.player.state.z);
       this.hud.updateWorldInfo(
         biome,
@@ -1163,6 +1403,12 @@ class WildhearthGame {
         this.player.state.nearMerchant,
         this.worldLife.getWaystones(),
         this.player.state.buffTimer
+      );
+      this.hud.updateProgressionHud(
+        this.progression.getSnapshot(this.biomeFreezeRemaining),
+        this.bosses.getNearestActiveBoss(this.player.state.x, this.player.state.z),
+        this.bosses.getBossSnapshots(),
+        this.activeBuildKind
       );
       this.hud.syncInventory(this.inventory, this.codex);
       this.hud.updateFishingHud(this.fishing.snapshot);

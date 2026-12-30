@@ -227,7 +227,8 @@ export class SkyAndLighting {
     playerZ: number,
     biome: BiomeId,
     lanternOn: boolean,
-    hasBioGlow: boolean
+    hasBioGlow: boolean,
+    biomeFreezeActive = false
   ): { phaseChanged: boolean } {
     // Full day takes ~6 minutes real time at 1x so players see cozy transitions naturally
     const prevPhase = this.state.phase;
@@ -270,6 +271,15 @@ export class SkyAndLighting {
     if (bCfg.weight > 0.01) {
       this.currentFogColor.lerp(this.biomeTint, bCfg.weight);
       this.currentSkyColor.lerp(this.biomeTint, bCfg.weight * 0.8);
+    }
+
+    // ULTIMATE: Freeze Entire Biome crystalline aurora atmosphere!
+    if (biomeFreezeActive) {
+      const iceSky = new THREE.Color('#7de4ff');
+      this.currentFogColor.lerp(iceSky, 0.55);
+      this.currentSkyColor.lerp(iceSky, 0.52);
+      this.currentSunColor.lerp(new THREE.Color('#d6f8ff'), 0.6);
+      this.currentWarmth = -0.65;
     }
 
     // Weather adjustments (rain overcast / rolling mist)

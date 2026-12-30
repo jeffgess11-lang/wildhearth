@@ -5,6 +5,7 @@ import {
   WATER_LEVEL,
   type BiomeId,
   type PlayerState,
+  type SkillId,
   type SpellId,
   type SpellStateSnapshot,
 } from '../core/types';
@@ -16,6 +17,8 @@ export interface MagicWorldHooks {
   waterArea: (cx: number, cz: number, radiusTiles: number, elapsed: number) => number;
   advanceCrops: (cx: number, cz: number, radiusTiles: number, stages: number, elapsed: number) => number;
   cookNearbyItems: (x: number, z: number, radius: number) => number;
+  damageBossesNear?: (x: number, z: number, radius: number, damage: number, chillDuration?: number) => number;
+  hasSkill?: (id: SkillId) => boolean;
   isWalkableTile: (wx: number, wz: number) => boolean;
   getElevationAt: (wx: number, wz: number) => number;
   getWaterDepthAt: (wx: number, wz: number) => number;
@@ -717,10 +720,14 @@ export class MagicSystem {
   }
 
   private detonateFireball(fb: FireballEffect, y: number, hooks: MagicWorldHooks): void {
-    hooks.cookNearbyItems(fb.x, fb.z, fb.cookRadius);
-    hooks.addShake(0.22);
+    const solarFlare = hooks.hasSkill?.('solar_flare') ?? false;
+    const dmg = solarFlare ? 78 : 42;
+    const blastRadius = solarFlare ? fb.cookRadius * 1.45 : fb.cookRadius;
+    hooks.cookNearbyItems(fb.x, fb.z, blastRadius);
+    hooks.damageBossesNear?.(fb.x, fb.z, blastRadius + 0.8, dmg, 0);
+    hooks.addShake(solarFlare ? 0.3 : 0.22);
 
-    this.particles.spawnBurst(fb.x, y, fb.z, 26, fb.color, 4.4, 3.4, 7.5, 1.75);
+    this.particles.spawnBurst(fb.x, y, fb.z, solarFlare ? 36 : 26, fb.color, 4.4, 3.4, 7.5, 1.75);
     this.particles.spawnBurst(fb.x, y, fb.z, 18, '#ffe270', 3.4, 3.8, 6.2, 1.9);
 
     if (hooks.getWaterDepthAt(fb.x, fb.z) > 0.01 && !this.isFrozenWater(fb.x, fb.z)) {
@@ -735,7 +742,7 @@ export class MagicSystem {
       fb.color,
       '#ffe270',
       0.3,
-      fb.cookRadius,
+      blastRadius,
       0.42
     );
   }
@@ -871,10 +878,13 @@ export class MagicSystem {
     hooks: MagicWorldHooks
   ): void {
     const cfg = phase2Config.spells.rapid_bloom;
+    const bountiful = hooks.hasSkill?.('bountiful_earth') ?? false;
+    const radius = bountiful ? 7 : cfg.radiusTiles;
+    const stages = bountiful ? 2 : cfg.stagesGained;
     const cx = Math.floor(player.x);
     const cz = Math.floor(player.z);
 
-    hooks.advanceCrops(cx, cz, cfg.radiusTiles, cfg.stagesGained, elapsed);
+    hooks.advanceCrops(cx, cz, radius, stages, elapsed);
     hooks.triggerPlayerBounce(0.22);
 
     this.spawnExpandingRing(
@@ -885,7 +895,7 @@ export class MagicSystem {
       cfg.color,
       '#ffe270',
       0.45,
-      cfg.radiusTiles + 0.85,
+      radius + 0.85,
       0.85
     );
 
@@ -909,13 +919,16 @@ export class MagicSystem {
     hooks: MagicWorldHooks
   ): void {
     const cfg = phase2Config.spells.frost_nova;
+    const hasReach = hooks.hasSkill?.('frost_reach') ?? false;
+    const hasPerma = hooks.hasSkill?.('permafrost') ?? false;
     const cx = Math.floor(player.x);
     const cz = Math.floor(player.z);
-    const r = cfg.radiusTiles;
+    const r = hasReach ? 6 : cfg.radiusTiles;
     const rSq = r * r + 0.5;
-    const expiresAt = elapsed + cfg.freezeDurationSec;
+    const expiresAt = elapsed + (hasPerma ? 60 : cfg.freezeDurationSec);
 
-    hooks.addShake(0.14);
+    hooks.damageBossesNear?.(player.x, player.z, r + 1.2, hasReach ? 45 : 25, hasPerma ? 7.0 : 3.5);
+    hooks.addShake(0.16);
     hooks.triggerPlayerBounce(0.2);
 
     this.spawnExpandingRing(
@@ -979,6 +992,69 @@ export class MagicSystem {
           expiresAt,
         });
       }
+    }
+  }
+
+  /** ULTIMATE: Freeze Entire Biome — flash-freezes all water in a massive 18-tile radius for 45s! */
+  castBiomeFreeze(player: PlayerState, elapsed: number, hooks: MagicWorldHooks): void {
+    const cx = Math.floor(player.x);
+    const cz = Math.floor(player.z);
+    const r = 18;
+    const expiresAt = elapsed + 45;
+    hooks.addShake(0.36);
+    hooks.triggerPlayerBounce(0.32);
+
+    this.spawnExpandingRing('frost_nova', player.x, player.y + 0.12, player.z, '#8ae8ff', '#ffffff', 0.8, 19, 1.4);
+    this.particles.spawnBurst(player.x, player.y + 0.8, player.z, 55, '#a8f4ff', 7.5, 4.5, 4.5, 2.0);
+
+    for (let dz = -r; dz <= r; dz++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dz * dz > r * r) continue;
+        const tx = cx + dx;
+        const tz = cz + dz;
+        if (hooks.getWaterDepthAt(tx + 0.5, tz + 0.5) <= 0.01) continue;
+        const key = `${tx},${tz}`;
+        const existing = this.frozenTiles.get(key);
+        if (existing) {
+          existing.expiresAt = expiresAt;
+          existing.material.opacity = 0.88;
+          continue;
+        }
+        const geo = new THREE.BoxGeometry(0.98, 0.07, 0.98);
+        const mat = new THREE.MeshStandardMaterial({
+          color: '#b8f4ff',
+          emissive: '#7ce8ff',
+          emissiveIntensity: 0.55,
+          roughness: 0.12,
+          metalness: 0.12,
+          transparent: true,
+          opacity: 0.88,
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(tx + 0.5, WATER_LEVEL + 0.04, tz + 0.5);
+        mesh.receiveShadow = true;
+        this.scene.add(mesh);
+        this.frozenTiles.set(key, { key, wx: tx, wz: tz, mesh, material: mat, spawnedAt: elapsed, expiresAt });
+      }
+    }
+  }
+
+  /** ULTIMATE: Meteor Shower — calls down 7 blazing arcane meteors obliterating nearby bosses! */
+  castMeteorShower(player: PlayerState, hooks: MagicWorldHooks): void {
+    hooks.addShake(0.4);
+    hooks.triggerPlayerBounce(0.32);
+    for (let i = 0; i < 7; i++) {
+      const angle = (i / 7) * Math.PI * 2 + Math.random() * 0.4;
+      const dist = 2.0 + Math.random() * 6.5;
+      const mx = player.x + Math.cos(angle) * dist;
+      const mz = player.z + Math.sin(angle) * dist;
+      const my = Math.max(WATER_LEVEL, hooks.getElevationAt(mx, mz)) + 0.1;
+
+      hooks.damageBossesNear?.(mx, mz, 4.2, 95, 0);
+      hooks.cookNearbyItems(mx, mz, 3.0);
+      this.spawnExpandingRing('fireball_burst', mx, my, mz, '#ff7a33', '#ffe270', 0.4, 3.6, 0.65);
+      this.particles.spawnBurst(mx, my + 0.5, mz, 22, '#ff8b3d', 5.2, 4.8, 7.2, 2.0);
+      this.particles.spawnBurst(mx, my + 0.5, mz, 12, '#c88aff', 4.0, 5.2, 6.0, 2.0);
     }
   }
 

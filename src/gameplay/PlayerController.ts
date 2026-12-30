@@ -70,6 +70,10 @@ export class PlayerController {
       buffLuckBonus: 0,
       buffSpeedMult: 1,
       buffTimer: 0,
+      level: 1,
+      xp: 0,
+      xpToNext: 100,
+      ap: 1,
     };
 
     this.group = new THREE.Group();

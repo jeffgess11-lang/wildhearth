@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Noise2D } from '../core/rng';
-import type { CropId, ItemIconShape, PropKind } from '../core/types';
+import type { BossId, BuildingKind, CropId, ItemIconShape, PropKind } from '../core/types';
 
 export type PlayerDir = 'down' | 'up' | 'left' | 'right';
 
@@ -18,6 +18,8 @@ export class PixelArtAtlas {
   readonly playerFrames = new Map<string, THREE.CanvasTexture>();
   readonly campfireFrames: THREE.CanvasTexture[] = [];
   readonly cropTextures = new Map<string, THREE.CanvasTexture>();
+  readonly bossTextures = new Map<BossId, THREE.CanvasTexture>();
+  readonly buildingTextures = new Map<BuildingKind, THREE.CanvasTexture>();
   readonly soilDryTex: THREE.CanvasTexture;
   readonly soilWetTex: THREE.CanvasTexture;
   private itemIconDataUrls = new Map<string, string>();
@@ -35,6 +37,16 @@ export class PixelArtAtlas {
     this.buildPropSprites();
     this.buildCropSprites();
     this.buildPlayerSprites();
+    this.buildBossSprites();
+    this.buildBuildingSprites();
+  }
+
+  getBossTexture(bossId: BossId): THREE.CanvasTexture {
+    return this.bossTextures.get(bossId) ?? this.bossTextures.get('boss_sunmeadow')!;
+  }
+
+  getBuildingTexture(kind: BuildingKind): THREE.CanvasTexture {
+    return this.buildingTextures.get(kind) ?? this.buildingTextures.get('cottage')!;
   }
 
   getSoilTexture(watered: boolean): THREE.CanvasTexture {
@@ -699,6 +711,250 @@ export class PixelArtAtlas {
 
         this.playerFrames.set(`${dir}_${frame}`, this.makePixelTexture(c));
       }
+    }
+  }
+
+  private buildBossSprites(): void {
+    // 1. Bramblethorn Stag (Sunmeadow)
+    {
+      const [c, ctx] = this.createCanvas(48, 52);
+      // Golden branching antlers
+      this.px(ctx, 11, 4, 3, 12, '#f5c86b');
+      this.px(ctx, 8, 6, 4, 3, '#ffe894');
+      this.px(ctx, 14, 9, 4, 3, '#ffe894');
+      this.px(ctx, 34, 4, 3, 12, '#f5c86b');
+      this.px(ctx, 36, 6, 4, 3, '#ffe894');
+      this.px(ctx, 30, 9, 4, 3, '#ffe894');
+      // Body & mossy mane
+      this.drawPixelEllipse(ctx, 24, 30, 14, 12, '#3d2a1d');
+      this.drawPixelEllipse(ctx, 24, 28, 12, 10, '#6e4a2e');
+      this.drawPixelEllipse(ctx, 24, 20, 10, 7, '#3f8a4b');
+      // Glowing eyes & rune chest
+      this.px(ctx, 19, 17, 3, 3, '#fff080');
+      this.px(ctx, 26, 17, 3, 3, '#fff080');
+      this.px(ctx, 22, 27, 4, 6, '#7ef5a8');
+      // Legs
+      this.px(ctx, 15, 39, 4, 11, '#3d2a1d');
+      this.px(ctx, 29, 39, 4, 11, '#3d2a1d');
+      this.bossTextures.set('boss_sunmeadow', this.makePixelTexture(c));
+    }
+
+    // 2. Hollow Spore-Matriarch (Mistwood)
+    {
+      const [c, ctx] = this.createCanvas(48, 52);
+      this.px(ctx, 17, 25, 14, 23, '#3c3a54');
+      this.px(ctx, 19, 25, 10, 22, '#c8d6e0');
+      this.drawPixelEllipse(ctx, 24, 18, 20, 12, '#245e63');
+      this.drawPixelEllipse(ctx, 24, 16, 18, 10, '#3be8cc');
+      this.px(ctx, 14, 12, 5, 4, '#d6fff9');
+      this.px(ctx, 28, 11, 5, 4, '#d6fff9');
+      this.px(ctx, 22, 16, 4, 3, '#c88aff');
+      // Glowing face
+      this.px(ctx, 20, 31, 3, 3, '#c88aff');
+      this.px(ctx, 25, 31, 3, 3, '#c88aff');
+      this.bossTextures.set('boss_mistwood', this.makePixelTexture(c));
+    }
+
+    // 3. Solarius Sand-Colossus (Amber Dunes)
+    {
+      const [c, ctx] = this.createCanvas(48, 52);
+      this.px(ctx, 10, 14, 28, 26, '#8a5a2b');
+      this.px(ctx, 12, 16, 24, 22, '#d49546');
+      this.px(ctx, 6, 18, 7, 20, '#b57835');
+      this.px(ctx, 35, 18, 7, 20, '#b57835');
+      this.px(ctx, 16, 6, 16, 10, '#c4833b');
+      // Sun-glass glowing core & visor
+      this.px(ctx, 18, 9, 12, 3, '#fff38a');
+      this.drawPixelEllipse(ctx, 24, 26, 6, 6, '#ff6e33');
+      this.drawPixelEllipse(ctx, 24, 26, 3, 3, '#fff5a8');
+      this.px(ctx, 14, 40, 7, 10, '#784c22');
+      this.px(ctx, 27, 40, 7, 10, '#784c22');
+      this.bossTextures.set('boss_amber_dunes', this.makePixelTexture(c));
+    }
+
+    // 4. Glacierhorn Yeti-King (Frostpeak)
+    {
+      const [c, ctx] = this.createCanvas(48, 52);
+      this.drawPixelEllipse(ctx, 24, 28, 17, 16, '#8cb8d6');
+      this.drawPixelEllipse(ctx, 24, 25, 15, 14, '#e3f4ff');
+      // Ice crystal horns
+      this.px(ctx, 11, 5, 5, 11, '#5ad6ff');
+      this.px(ctx, 32, 5, 5, 11, '#5ad6ff');
+      this.px(ctx, 12, 6, 2, 8, '#ffffff');
+      this.px(ctx, 33, 6, 2, 8, '#ffffff');
+      // Glowing cyan eyes
+      this.px(ctx, 18, 19, 4, 3, '#4ae8ff');
+      this.px(ctx, 26, 19, 4, 3, '#4ae8ff');
+      this.px(ctx, 14, 42, 7, 8, '#6a96b8');
+      this.px(ctx, 27, 42, 7, 8, '#6a96b8');
+      this.bossTextures.set('boss_frostpeak', this.makePixelTexture(c));
+    }
+
+    // 5. Mirecrown Hydra (Bogwhisper)
+    {
+      const [c, ctx] = this.createCanvas(48, 52);
+      this.drawPixelEllipse(ctx, 24, 36, 16, 10, '#1e5242');
+      this.drawPixelEllipse(ctx, 24, 34, 14, 8, '#328265');
+      // Three serpent necks & glowing heads
+      const heads = [[12, 14], [24, 8], [36, 14]];
+      for (const [hx, hy] of heads) {
+        this.px(ctx, hx - 2, hy + 4, 5, 22, '#2a6e56');
+        this.drawPixelEllipse(ctx, hx, hy, 6, 5, '#3fa87e');
+        this.px(ctx, hx - 2, hy - 1, 2, 2, '#d8ff66');
+        this.px(ctx, hx + 1, hy - 1, 2, 2, '#d8ff66');
+      }
+      this.bossTextures.set('boss_bogwhisper', this.makePixelTexture(c));
+    }
+
+    // 6. Aurelion, Sovereign of the Ley (Astral Hollow)
+    {
+      const [c, ctx] = this.createCanvas(48, 54);
+      // Floating celestial halo
+      this.drawPixelEllipse(ctx, 24, 12, 15, 4, '#ffd866');
+      this.drawPixelEllipse(ctx, 24, 12, 11, 2, '#281c45');
+      // Starlight robe & wings
+      this.px(ctx, 6, 18, 10, 18, '#6e42c9');
+      this.px(ctx, 32, 18, 10, 18, '#6e42c9');
+      this.px(ctx, 8, 20, 6, 12, '#62f2ff');
+      this.px(ctx, 34, 20, 6, 12, '#62f2ff');
+      this.px(ctx, 16, 16, 16, 30, '#3e2970');
+      this.px(ctx, 19, 18, 10, 26, '#8b5cf6');
+      // Radiant star core
+      this.drawPixelEllipse(ctx, 24, 26, 5, 5, '#ffffff');
+      this.px(ctx, 22, 13, 4, 4, '#7af5ff');
+      this.bossTextures.set('boss_astral_hollow', this.makePixelTexture(c));
+    }
+  }
+
+  private buildBuildingSprites(): void {
+    // 1. Cozy Cottage
+    {
+      const [c, ctx] = this.createCanvas(48, 48);
+      // Chimney + smoke puff
+      this.px(ctx, 33, 6, 5, 13, '#6e5246');
+      this.px(ctx, 35, 2, 3, 3, '#e8e4dc');
+      // Pitched warm shingle roof
+      for (let r = 0; r < 15; r++) {
+        this.px(ctx, 24 - (6 + r), 8 + r, (6 + r) * 2, 1, r % 3 === 0 ? '#a84736' : '#c95a42');
+      }
+      // Timber-framed cream walls
+      this.px(ctx, 9, 23, 30, 22, '#4a3224');
+      this.px(ctx, 11, 24, 26, 20, '#e8d9be');
+      this.px(ctx, 23, 24, 2, 20, '#6e4932');
+      // Arched wooden door + glowing warm windows
+      this.px(ctx, 20, 32, 8, 12, '#6e452a');
+      this.px(ctx, 26, 38, 1, 1, '#ffd866');
+      this.px(ctx, 13, 28, 5, 6, '#ffcf66');
+      this.px(ctx, 30, 28, 5, 6, '#ffcf66');
+      this.px(ctx, 14, 29, 3, 4, '#fff4b8');
+      this.px(ctx, 31, 29, 3, 4, '#fff4b8');
+      this.buildingTextures.set('cottage', this.makePixelTexture(c));
+    }
+
+    // 2. Wizard Spire Tower
+    {
+      const [c, ctx] = this.createCanvas(40, 64);
+      // Tall pointed arcane roof
+      for (let r = 0; r < 20; r++) {
+        const hw = Math.max(1, Math.round((r / 20) * 14));
+        this.px(ctx, 20 - hw, 4 + r, hw * 2, 1, r % 4 === 0 ? '#784cc4' : '#533594');
+      }
+      this.px(ctx, 19, 1, 2, 4, '#ffe270');
+      // Stone spire body
+      this.px(ctx, 11, 24, 18, 37, '#4d556b');
+      this.px(ctx, 13, 24, 14, 36, '#717d99');
+      // Glowing rune windows & doorway
+      this.px(ctx, 17, 30, 6, 7, '#64f2ff');
+      this.px(ctx, 18, 31, 4, 5, '#e8ffff');
+      this.px(ctx, 18, 42, 4, 5, '#c48cff');
+      this.px(ctx, 16, 51, 8, 10, '#3a2b4a');
+      this.buildingTextures.set('wizard_tower', this.makePixelTexture(c));
+    }
+
+    // 3. Meadow Windmill
+    {
+      const [c, ctx] = this.createCanvas(48, 60);
+      // Tapered wooden/stone mill tower
+      this.px(ctx, 16, 20, 16, 37, '#634a36');
+      this.px(ctx, 18, 20, 12, 36, '#d9c5a0');
+      this.drawPixelEllipse(ctx, 24, 19, 10, 6, '#9c4e38');
+      this.px(ctx, 21, 44, 6, 12, '#5c3a24');
+      this.px(ctx, 22, 32, 4, 5, '#ffe082');
+      // Grand crossed windmill sails
+      this.px(ctx, 22, 3, 4, 34, '#6e4526');
+      this.px(ctx, 7, 18, 34, 4, '#6e4526');
+      this.px(ctx, 26, 4, 5, 13, '#f7f0dc');
+      this.px(ctx, 17, 23, 5, 13, '#f7f0dc');
+      this.px(ctx, 8, 13, 13, 5, '#f7f0dc');
+      this.px(ctx, 27, 22, 13, 5, '#f7f0dc');
+      this.buildingTextures.set('windmill', this.makePixelTexture(c));
+    }
+
+    // 4. Arcane Fountain
+    {
+      const [c, ctx] = this.createCanvas(40, 38);
+      this.drawPixelEllipse(ctx, 20, 28, 16, 7, '#586278');
+      this.drawPixelEllipse(ctx, 20, 26, 14, 5, '#42c8e8');
+      this.px(ctx, 17, 12, 6, 15, '#7c88a1');
+      this.drawPixelEllipse(ctx, 20, 13, 8, 3, '#9aa6bf');
+      // Sparkling water arc
+      this.px(ctx, 19, 5, 2, 7, '#c2f7ff');
+      this.px(ctx, 14, 8, 3, 12, '#7ce8ff');
+      this.px(ctx, 23, 8, 3, 12, '#7ce8ff');
+      this.buildingTextures.set('fountain', this.makePixelTexture(c));
+    }
+
+    // 5. Hearth Streetlamp
+    {
+      const [c, ctx] = this.createCanvas(24, 44);
+      this.px(ctx, 10, 12, 4, 29, '#2e3342');
+      this.px(ctx, 8, 39, 8, 3, '#474f63');
+      this.px(ctx, 10, 10, 9, 2, '#2e3342');
+      this.px(ctx, 14, 12, 6, 7, '#ffcf66');
+      this.px(ctx, 15, 13, 4, 5, '#fff6c2');
+      this.buildingTextures.set('lamp_post', this.makePixelTexture(c));
+    }
+
+    // 6. Stone Plaza / Bridge Tile
+    {
+      const [c, ctx] = this.createCanvas(32, 32);
+      this.px(ctx, 0, 0, 32, 32, '#5c6373');
+      const stones = [
+        [2, 2, 13, 13], [17, 2, 13, 13],
+        [2, 17, 13, 13], [17, 17, 13, 13],
+      ];
+      for (const [sx, sy, sw, sh] of stones) {
+        this.px(ctx, sx, sy, sw, sh, '#8f98ab');
+        this.px(ctx, sx + 1, sy + 1, sw - 2, sh - 3, '#adb6c9');
+      }
+      this.buildingTextures.set('plaza_tile', this.makePixelTexture(c));
+    }
+
+    // 7. Grand Castle Keep
+    {
+      const [c, ctx] = this.createCanvas(64, 68);
+      // Left & right battlements towers
+      this.px(ctx, 6, 16, 14, 48, '#4e576b');
+      this.px(ctx, 8, 16, 10, 47, '#75829c');
+      this.px(ctx, 44, 16, 14, 48, '#4e576b');
+      this.px(ctx, 46, 16, 10, 47, '#75829c');
+      // Center grand hall & royal spire
+      this.px(ctx, 18, 22, 28, 42, '#5e6880');
+      this.px(ctx, 20, 24, 24, 40, '#8592ad');
+      for (let r = 0; r < 16; r++) {
+        const hw = Math.max(1, Math.round((r / 16) * 11));
+        this.px(ctx, 32 - hw, 4 + r, hw * 2, 1, '#4155a8');
+      }
+      this.px(ctx, 31, 1, 2, 4, '#ffd866');
+      // Golden banners & grand gate
+      this.px(ctx, 11, 24, 4, 10, '#d9534f');
+      this.px(ctx, 49, 24, 4, 10, '#d9534f');
+      this.px(ctx, 25, 44, 14, 20, '#3b2820');
+      this.px(ctx, 27, 46, 10, 18, '#63412d');
+      // Glowing arched hall windows
+      this.px(ctx, 24, 30, 5, 7, '#ffe082');
+      this.px(ctx, 35, 30, 5, 7, '#ffe082');
+      this.buildingTextures.set('castle_keep', this.makePixelTexture(c));
     }
   }
 

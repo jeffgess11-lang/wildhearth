@@ -111,6 +111,88 @@ export type EnchantmentId =
   | 'ley_siphon'
   | 'glowing_edge';
 
+export type SkillId =
+  | 'frost_reach'
+  | 'permafrost'
+  | 'biome_freeze'
+  | 'solar_flare'
+  | 'astral_surge'
+  | 'meteor_shower'
+  | 'master_mason'
+  | 'district_conjurer'
+  | 'city_genesis'
+  | 'bountiful_earth'
+  | 'golden_touch'
+  | 'world_bloom';
+
+export type UltimateId = 'biome_freeze' | 'meteor_shower' | 'city_genesis' | 'world_bloom';
+
+export type BossId =
+  | 'boss_sunmeadow'
+  | 'boss_mistwood'
+  | 'boss_amber_dunes'
+  | 'boss_frostpeak'
+  | 'boss_bogwhisper'
+  | 'boss_astral_hollow';
+
+export type BuildingKind =
+  | 'cottage'
+  | 'wizard_tower'
+  | 'windmill'
+  | 'fountain'
+  | 'lamp_post'
+  | 'plaza_tile'
+  | 'castle_keep';
+
+export interface PlacedBuilding {
+  id: string;
+  kind: BuildingKind;
+  x: number;
+  y: number;
+  z: number;
+  placedBy: string;
+}
+
+export interface BossSnapshot {
+  id: BossId;
+  name: string;
+  title: string;
+  biome: BiomeId;
+  level: number;
+  hp: number;
+  maxHp: number;
+  x: number;
+  z: number;
+  alive: boolean;
+  respawnRemaining: number;
+  accentColor: string;
+  chilled: boolean;
+}
+
+export interface QuestSnapshot {
+  id: string;
+  title: string;
+  description: string;
+  progress: number;
+  targetCount: number;
+  completed: boolean;
+  claimed: boolean;
+  xpReward: number;
+  goldReward: number;
+  apReward: number;
+  targetBossBiome?: BiomeId;
+}
+
+export interface ProgressionSnapshot {
+  level: number;
+  xp: number;
+  xpToNext: number;
+  ap: number;
+  unlockedSkills: SkillId[];
+  quests: QuestSnapshot[];
+  biomeFreezeRemaining: number;
+}
+
 export interface ProceduralItem {
   id: string;
   templateKey: string;
@@ -317,6 +399,10 @@ export interface PlayerState {
   buffLuckBonus: number;
   buffSpeedMult: number;
   buffTimer: number;
+  level: number;
+  xp: number;
+  xpToNext: number;
+  ap: number;
 }
 
 export const CHUNK_SIZE = 16;

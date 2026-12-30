@@ -1,10 +1,14 @@
 import phase2Config from '../../data/phase2-config.json';
 import phase3Config from '../../data/phase3-config.json';
+import phase4Config from '../../data/phase4-config.json';
 import {
   BIOME_LABELS,
   RARITY_COLORS,
   TAG_DESCRIPTIONS,
   type BiomeId,
+  type BossId,
+  type BossSnapshot,
+  type BuildingKind,
   type CropId,
   type EnchantmentId,
   type FishingSnapshot,
@@ -12,10 +16,13 @@ import {
   type ModifierTag,
   type MultiplayerStatusSnapshot,
   type ProceduralItem,
+  type ProgressionSnapshot,
   type RarityTier,
+  type SkillId,
   type SpellId,
   type SpellStateSnapshot,
   type ToolKind,
+  type UltimateId,
   type WaystoneEntry,
   type WorldTimeState,
 } from '../core/types';
@@ -43,6 +50,12 @@ export interface HudActions {
   onBuyMerchant: (offerId: string) => void;
   onSellSlot: (slotIndex: number) => void;
   onPlayMusicNote: () => void;
+  onClaimQuest: (questId: string) => void;
+  onWarpToBoss: (biome: BiomeId) => void;
+  onUnlockSkill: (skillId: SkillId) => void;
+  onCastUltimate: (ultimateId: UltimateId) => void;
+  onSelectBuildKind: (kind: BuildingKind | null) => void;
+  onConjureCity: () => void;
   onVirtualMove?: (x: number, z: number) => void;
   onVirtualAction?: (down: boolean) => void;
 }
@@ -55,6 +68,9 @@ export type HudModalKind =
   | 'cauldron'
   | 'waystones'
   | 'merchant'
+  | 'quests'
+  | 'powers'
+  | 'build'
   | 'help';
 
 interface EnchantmentConfigEntry {
@@ -115,6 +131,43 @@ interface MerchantOfferEntry {
 
 const MERCHANT_SHOP_ITEMS = phase3Config.merchant.shopItems as MerchantOfferEntry[];
 const RARITY_ORDER: RarityTier[] = ['common', 'uncommon', 'rare', 'epic', 'mythic'];
+
+type PowerBranchId = 'cryomancy' | 'pyromancy' | 'geomancy' | 'verdancy';
+
+interface SkillConfigEntry {
+  id: SkillId;
+  branch: PowerBranchId;
+  tier: number;
+  requires?: SkillId;
+  name: string;
+  costAp: number;
+  icon: string;
+  color: string;
+  isUltimate?: boolean;
+  description: string;
+}
+
+interface BuildingConfigEntry {
+  id: BuildingKind;
+  name: string;
+  icon: string;
+  manaCost: number;
+  requiresSkill: SkillId | null;
+}
+
+const POWER_BRANCHES: { id: PowerBranchId; label: string; color: string }[] = [
+  { id: 'cryomancy', label: 'Cryomancy ❄️', color: '#7ce8ff' },
+  { id: 'pyromancy', label: 'Pyromancy 🔥', color: '#ff8b42' },
+  { id: 'geomancy', label: 'Geomancy 🏰', color: '#f5c86b' },
+  { id: 'verdancy', label: 'Verdancy 🌸', color: '#6ee7a8' },
+];
+
+const PHASE4_SKILLS = phase4Config.skills as SkillConfigEntry[];
+const PHASE4_BUILDINGS = phase4Config.buildings as Record<BuildingKind, BuildingConfigEntry>;
+const SKILL_NAME_BY_ID = new Map<SkillId, string>(PHASE4_SKILLS.map((s) => [s.id, s.name]));
+const BOSS_BIOME_BY_ID = new Map<string, BiomeId>(
+  phase4Config.bosses.map((b) => [b.id, b.biome as BiomeId])
+);
 
 function getOfferVisual(offer: MerchantOfferEntry): {
   shape: ItemIconShape;
@@ -231,12 +284,88 @@ export class HudUI {
   private readonly merchantBuyListEl: HTMLElement;
   private readonly merchantSellListEl: HTMLElement;
 
+  // Phase 4 Minimal Play-Mode Elements & Modals
+  private readonly levelPillEl: HTMLElement;
+  private readonly xpBarTrackEl: HTMLElement;
+  private readonly xpBarFillEl: HTMLElement;
+  private readonly bossBarEl: HTMLElement;
+  private readonly bossNameEl: HTMLElement;
+  private readonly bossTitleEl: HTMLElement;
+  private readonly bossLvEl: HTMLElement;
+  private readonly bossChilledEl: HTMLElement;
+  private readonly bossHpFillEl: HTMLElement;
+  private readonly bossHpTextEl: HTMLElement;
+  private readonly buildStripEl: HTMLElement;
+  private readonly buildStripLabelEl: HTMLElement;
+  private readonly buildDoneBtn: HTMLButtonElement;
+
+  private readonly questsBtn: HTMLButtonElement;
+  private readonly powersBtn: HTMLButtonElement;
+  private readonly buildBtn: HTMLButtonElement;
+
+  private readonly questsModal: HTMLElement;
+  private readonly questsSubtitleEl: HTMLElement;
+  private readonly questsListEl: HTMLElement;
+  private readonly bossesListEl: HTMLElement;
+
+  private readonly powersModal: HTMLElement;
+  private readonly powersStatsEl: HTMLElement;
+  private readonly powersApEl: HTMLElement;
+  private readonly powersGridEl: HTMLElement;
+
+  private readonly buildModal: HTMLElement;
+  private readonly buildSubtitleEl: HTMLElement;
+  private readonly buildGridEl: HTMLElement;
+  private readonly cityHeroDescEl: HTMLElement;
+  private readonly conjureCityBtn: HTMLButtonElement;
+
   private openModal: HudModalKind = 'none';
   private swapFromSlot: number | null = null;
   private lastInventorySig = '';
   private lastWorldLifeModalSig = '';
+  private lastQuestsModalSig = '';
+  private lastPowersModalSig = '';
+  private lastBuildModalSig = '';
   private lastFishingPhase = '';
   private lastInventory: Inventory | null = null;
+
+  private lastProgression: ProgressionSnapshot = {
+    level: 1,
+    xp: 0,
+    xpToNext: phase4Config.progression.baseXpToLevel,
+    ap: phase4Config.progression.startingAp,
+    unlockedSkills: [],
+    quests: phase4Config.quests.map((q) => ({
+      id: q.id,
+      title: q.title,
+      description: q.description,
+      progress: 0,
+      targetCount: q.targetCount,
+      completed: false,
+      claimed: false,
+      xpReward: q.xpReward,
+      goldReward: q.goldReward,
+      apReward: q.apReward,
+      targetBossBiome: 'targetId' in q && q.targetId ? BOSS_BIOME_BY_ID.get(q.targetId) : undefined,
+    })),
+    biomeFreezeRemaining: 0,
+  };
+  private lastAllBosses: BossSnapshot[] = phase4Config.bosses.map((b) => ({
+    id: b.id as BossId,
+    name: b.name,
+    title: b.title,
+    biome: b.biome as BiomeId,
+    level: b.level,
+    hp: b.maxHp,
+    maxHp: b.maxHp,
+    x: b.x,
+    z: b.z,
+    alive: true,
+    respawnRemaining: 0,
+    accentColor: b.accentColor,
+    chilled: false,
+  }));
+  private lastActiveBuildKind: BuildingKind | null = null;
 
   private currentMana = phase2Config.mana.maxMana;
   private nearEnchantTable = false;
@@ -291,7 +420,10 @@ export class HudUI {
           <div class="wh-panel wh-world-card">
             <div class="wh-title-row">
               <span class="wh-biome-name" id="wh-biome">☀ Sunmeadow</span>
-              <span class="wh-phase-pill" id="wh-phase">Day</span>
+              <div class="wh-title-badges">
+                <span class="wh-level-pill" id="wh-level-pill">Lv.1</span>
+                <span class="wh-phase-pill" id="wh-phase">Day</span>
+              </div>
             </div>
             <div class="wh-meta-row">
               <span id="wh-clock">Day 1 · 8:40 AM</span>
@@ -336,6 +468,9 @@ export class HudUI {
           <div class="wh-menu-wrap" id="wh-menu-wrap">
             <button class="wh-btn" id="wh-btn-menu" type="button" title="Menu">☰ Menu</button>
             <div class="wh-panel wh-menu-drawer" id="wh-menu-drawer">
+              <button class="wh-btn" id="wh-btn-quests" title="Open Quests & Regional Bosses (L)">⚔ Quests &amp; Bosses (L)</button>
+              <button class="wh-btn" id="wh-btn-powers" title="Open Powers & Upgrades (Y)">⚡ Powers &amp; Upgrades (Y)</button>
+              <button class="wh-btn" id="wh-btn-build" title="Open City Builder (8)">🏰 Build City (8)</button>
               <button class="wh-btn" id="wh-btn-bag" title="Open Inventory (I or Tab)">Bag 🎒</button>
               <button class="wh-btn" id="wh-btn-codex" title="Open Living Codex (C)">Codex 📖</button>
               <button class="wh-btn" id="wh-btn-waystones" title="Open Waystone Fast Travel (P)">✦ Warp</button>
@@ -350,6 +485,23 @@ export class HudUI {
           </div>
           <button class="wh-btn" id="wh-btn-mute" title="Toggle Audio (M)">🔊</button>
           <div class="wh-panel wh-fps" id="wh-fps" style="display:none">60 FPS</div>
+        </div>
+      </div>
+
+      <div class="wh-boss-bar" id="wh-boss-bar">
+        <div class="wh-boss-header">
+          <div class="wh-boss-identity">
+            <div class="wh-boss-name" id="wh-boss-name"></div>
+            <div class="wh-boss-title" id="wh-boss-title"></div>
+          </div>
+          <div class="wh-boss-pills">
+            <span class="wh-boss-chilled" id="wh-boss-chilled">❄️ CHILLED</span>
+            <span class="wh-boss-lv" id="wh-boss-lv">Lv.1</span>
+          </div>
+        </div>
+        <div class="wh-boss-hp-track">
+          <div class="wh-boss-hp-fill" id="wh-boss-hp-fill"></div>
+          <span class="wh-boss-hp-text" id="wh-boss-hp-text"></span>
         </div>
       </div>
 
@@ -381,7 +533,14 @@ export class HudUI {
           </div>
           <div class="wh-spell-bar" id="wh-spell-bar"></div>
         </div>
+        <div class="wh-build-strip" id="wh-build-strip">
+          <span id="wh-build-strip-label">🏰 Placing: Cozy Cottage — Click ground to build</span>
+          <button class="wh-btn wh-btn-sm" id="wh-build-done" type="button">Done (Esc)</button>
+        </div>
         <div class="wh-panel wh-hotbar" id="wh-hotbar"></div>
+        <div class="wh-xp-bar-track" id="wh-xp-bar-track" title="Level 1 · XP: 0 / ${phase4Config.progression.baseXpToLevel}">
+          <div class="wh-xp-bar-fill" id="wh-xp-bar-fill"></div>
+        </div>
       </div>
 
       <div class="wh-panel wh-modal" id="wh-modal-inv">
@@ -499,6 +658,63 @@ export class HudUI {
         </div>
       </div>
 
+      <div class="wh-panel wh-modal wh-quests-modal" id="wh-modal-quests">
+        <div class="wh-modal-header">
+          <div>
+            <div class="wh-modal-title">⚔ Quests &amp; Regional Bosses</div>
+            <div class="wh-enchant-subtitle" id="wh-quests-subtitle">Complete realm quests &amp; challenge all 6 regional bosses</div>
+          </div>
+          <button class="wh-btn" data-close>Close</button>
+        </div>
+        <div class="wh-quests-layout">
+          <div class="wh-quests-section">
+            <div class="wh-enchant-step-label" style="color:var(--wh-gold)">Active &amp; Completed Quests</div>
+            <div class="wh-quests-scroll" id="wh-quests-list"></div>
+          </div>
+          <div class="wh-quests-section">
+            <div class="wh-enchant-step-label" style="color:#ff8b94">6 Regional Biome Bosses</div>
+            <div class="wh-quests-scroll" id="wh-bosses-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="wh-panel wh-modal wh-powers-modal" id="wh-modal-powers">
+        <div class="wh-modal-header">
+          <div>
+            <div class="wh-modal-title" style="color:#d6b8ff">⚡ Powers &amp; Upgrades</div>
+            <div class="wh-enchant-subtitle">Spend Ascension Points (AP) across 4 elemental branches</div>
+          </div>
+          <button class="wh-btn" data-close>Close</button>
+        </div>
+        <div class="wh-powers-banner">
+          <span class="wh-powers-stats" id="wh-powers-stats">Level 1 · 0 / 100 XP</span>
+          <span class="wh-powers-ap-pill" id="wh-powers-ap">1 Available AP</span>
+        </div>
+        <div class="wh-powers-grid" id="wh-powers-grid"></div>
+      </div>
+
+      <div class="wh-panel wh-modal wh-build-modal" id="wh-modal-build">
+        <div class="wh-modal-header">
+          <div>
+            <div class="wh-modal-title">🏰 Build City</div>
+            <div class="wh-enchant-subtitle" id="wh-build-subtitle">Select a structure to enter Build Mode &amp; conjure anywhere</div>
+          </div>
+          <button class="wh-btn" data-close>Close</button>
+        </div>
+        <div class="wh-build-grid" id="wh-build-grid"></div>
+        <div class="wh-city-hero">
+          <div style="min-width:0;flex:1 1 220px">
+            <div style="font-size:13px;font-weight:800;color:var(--wh-gold)">City Genesis</div>
+            <div style="font-size:11.5px;color:var(--wh-muted);margin-top:2px" id="wh-city-hero-desc">
+              Raise an entire illuminated town around you in one cast!
+            </div>
+          </div>
+          <button class="wh-btn wh-city-hero-btn" id="wh-btn-conjure-city" type="button">
+            🏰 CONJURE ENTIRE CITY (City Genesis)
+          </button>
+        </div>
+      </div>
+
       <div class="wh-panel wh-modal" id="wh-modal-help">
         <div class="wh-modal-header">
           <div class="wh-modal-title">Wildhearth — Adventurer Guide</div>
@@ -596,6 +812,40 @@ export class HudUI {
     this.merchantBuyListEl = this.root.querySelector('#wh-merchant-buy')!;
     this.merchantSellListEl = this.root.querySelector('#wh-merchant-sell')!;
 
+    this.levelPillEl = this.root.querySelector('#wh-level-pill')!;
+    this.xpBarTrackEl = this.root.querySelector('#wh-xp-bar-track')!;
+    this.xpBarFillEl = this.root.querySelector('#wh-xp-bar-fill')!;
+    this.bossBarEl = this.root.querySelector('#wh-boss-bar')!;
+    this.bossNameEl = this.root.querySelector('#wh-boss-name')!;
+    this.bossTitleEl = this.root.querySelector('#wh-boss-title')!;
+    this.bossLvEl = this.root.querySelector('#wh-boss-lv')!;
+    this.bossChilledEl = this.root.querySelector('#wh-boss-chilled')!;
+    this.bossHpFillEl = this.root.querySelector('#wh-boss-hp-fill')!;
+    this.bossHpTextEl = this.root.querySelector('#wh-boss-hp-text')!;
+    this.buildStripEl = this.root.querySelector('#wh-build-strip')!;
+    this.buildStripLabelEl = this.root.querySelector('#wh-build-strip-label')!;
+    this.buildDoneBtn = this.root.querySelector('#wh-build-done')!;
+
+    this.questsBtn = this.root.querySelector('#wh-btn-quests')!;
+    this.powersBtn = this.root.querySelector('#wh-btn-powers')!;
+    this.buildBtn = this.root.querySelector('#wh-btn-build')!;
+
+    this.questsModal = this.root.querySelector('#wh-modal-quests')!;
+    this.questsSubtitleEl = this.root.querySelector('#wh-quests-subtitle')!;
+    this.questsListEl = this.root.querySelector('#wh-quests-list')!;
+    this.bossesListEl = this.root.querySelector('#wh-bosses-list')!;
+
+    this.powersModal = this.root.querySelector('#wh-modal-powers')!;
+    this.powersStatsEl = this.root.querySelector('#wh-powers-stats')!;
+    this.powersApEl = this.root.querySelector('#wh-powers-ap')!;
+    this.powersGridEl = this.root.querySelector('#wh-powers-grid')!;
+
+    this.buildModal = this.root.querySelector('#wh-modal-build')!;
+    this.buildSubtitleEl = this.root.querySelector('#wh-build-subtitle')!;
+    this.buildGridEl = this.root.querySelector('#wh-build-grid')!;
+    this.cityHeroDescEl = this.root.querySelector('#wh-city-hero-desc')!;
+    this.conjureCityBtn = this.root.querySelector('#wh-btn-conjure-city')!;
+
     this.bindButtons();
     this.bindTouchControls();
     this.bindCompactMenu();
@@ -689,12 +939,20 @@ export class HudUI {
   private bindButtons(): void {
     this.root.querySelector('#wh-btn-time')!.addEventListener('click', () => this.actions.onAdvanceTime());
     this.root.querySelector('#wh-btn-weather')!.addEventListener('click', () => this.actions.onCycleWeather());
+    this.questsBtn.addEventListener('click', () => this.toggleModal('quests'));
+    this.powersBtn.addEventListener('click', () => this.toggleModal('powers'));
+    this.buildBtn.addEventListener('click', () => this.toggleModal('build'));
     this.root.querySelector('#wh-btn-bag')!.addEventListener('click', () => this.toggleModal('inventory'));
     this.root.querySelector('#wh-btn-codex')!.addEventListener('click', () => this.toggleModal('codex'));
     this.enchantBtn.addEventListener('click', () => this.toggleModal('enchant'));
     this.cookBtn.addEventListener('click', () => this.toggleModal('cauldron'));
     this.waystoneBtn.addEventListener('click', () => this.toggleModal('waystones'));
     this.merchantBtn.addEventListener('click', () => this.toggleModal('merchant'));
+    this.buildDoneBtn.addEventListener('click', () => this.actions.onSelectBuildKind(null));
+    this.conjureCityBtn.addEventListener('click', () => {
+      this.setModal('none');
+      this.actions.onConjureCity();
+    });
     this.root.querySelector('#wh-btn-music')!.addEventListener('click', () => this.actions.onPlayMusicNote());
     this.enchantPromptEl.addEventListener('click', () => this.setModal('enchant'));
     this.cauldronPromptEl.addEventListener('click', () => this.setModal('cauldron'));
@@ -863,11 +1121,20 @@ export class HudUI {
     this.cauldronModal.classList.toggle('open', which === 'cauldron');
     this.waystonesModal.classList.toggle('open', which === 'waystones');
     this.merchantModal.classList.toggle('open', which === 'merchant');
+    this.questsModal.classList.toggle('open', which === 'quests');
+    this.powersModal.classList.toggle('open', which === 'powers');
+    this.buildModal.classList.toggle('open', which === 'build');
     this.enchantBtn.classList.toggle('active', which === 'enchant');
     this.cookBtn.classList.toggle('active', which === 'cauldron');
     this.waystoneBtn.classList.toggle('active', which === 'waystones');
     this.merchantBtn.classList.toggle('active', which === 'merchant');
+    this.questsBtn.classList.toggle('active', which === 'quests');
+    this.powersBtn.classList.toggle('active', which === 'powers');
+    this.buildBtn.classList.toggle('active', which === 'build');
     this.lastInventorySig = '';
+    this.lastQuestsModalSig = '';
+    this.lastPowersModalSig = '';
+    this.lastBuildModalSig = '';
     this.updateProximityPrompts();
     if (which === 'enchant') {
       this.renderEnchantModal();
@@ -877,6 +1144,316 @@ export class HudUI {
       this.renderWaystonesModal();
     } else if (which === 'merchant') {
       this.renderMerchantModal();
+    } else if (which === 'quests') {
+      this.renderQuestsModal();
+    } else if (which === 'powers') {
+      this.renderPowersModal();
+    } else if (which === 'build') {
+      this.renderBuildModal();
+    }
+  }
+
+  updateProgressionHud(
+    prog: ProgressionSnapshot,
+    activeBoss: BossSnapshot | null,
+    allBosses: BossSnapshot[],
+    activeBuildKind: BuildingKind | null
+  ): void {
+    this.lastProgression = prog;
+    this.lastAllBosses = allBosses;
+    this.lastActiveBuildKind = activeBuildKind;
+
+    // 1. Level pill & 4px golden XP bar
+    this.levelPillEl.textContent = `Lv.${prog.level}`;
+    const xpPct = prog.xpToNext > 0 ? Math.min(100, Math.max(0, (prog.xp / prog.xpToNext) * 100)) : 0;
+    this.xpBarFillEl.style.width = `${xpPct.toFixed(1)}%`;
+    this.xpBarTrackEl.title = `Level ${prog.level} · XP: ${Math.floor(prog.xp)} / ${prog.xpToNext}`;
+
+    // 2. Top-center Boss Health Bar (hidden unless a living boss is nearby)
+    const showBoss = activeBoss !== null && activeBoss.alive;
+    this.bossBarEl.classList.toggle('visible', showBoss);
+    if (showBoss && activeBoss) {
+      this.bossNameEl.textContent = activeBoss.name;
+      this.bossTitleEl.textContent = activeBoss.title;
+      this.bossLvEl.textContent = `Lv.${activeBoss.level}`;
+      this.bossChilledEl.classList.toggle('active', activeBoss.chilled);
+      const hpPct =
+        activeBoss.maxHp > 0 ? Math.min(100, Math.max(0, (activeBoss.hp / activeBoss.maxHp) * 100)) : 0;
+      this.bossHpFillEl.style.width = `${hpPct.toFixed(1)}%`;
+      this.bossHpTextEl.textContent = `${Math.ceil(activeBoss.hp)} / ${activeBoss.maxHp} HP`;
+    }
+
+    // 3. Build Strip above hotbar
+    const inBuildMode = activeBuildKind !== null;
+    this.buildStripEl.classList.toggle('visible', inBuildMode);
+    if (inBuildMode && activeBuildKind) {
+      const cfg = PHASE4_BUILDINGS[activeBuildKind];
+      const labelName = cfg ? cfg.name : activeBuildKind;
+      this.buildStripLabelEl.textContent = `🏰 Placing: ${labelName} — Click ground to build`;
+    }
+
+    // 4. Open Phase 4 modals (cached by signature for zero-flicker scrolling/clicking)
+    if (this.openModal === 'quests') {
+      this.renderQuestsModal();
+    } else if (this.openModal === 'powers') {
+      this.renderPowersModal();
+    } else if (this.openModal === 'build') {
+      this.renderBuildModal();
+    }
+  }
+
+  private renderQuestsModal(): void {
+    const prog = this.lastProgression;
+    const bosses = this.lastAllBosses;
+
+    const questsSig = prog.quests
+      .map((q) => `${q.id}:${q.progress}:${q.completed ? 1 : 0}:${q.claimed ? 1 : 0}`)
+      .join('|');
+    const bossesSig = bosses
+      .map(
+        (b) =>
+          `${b.id}:${b.alive ? 1 : 0}:${Math.ceil(b.hp)}:${Math.ceil(b.respawnRemaining)}:${
+            b.chilled ? 1 : 0
+          }`
+      )
+      .join('|');
+    const sig = `${questsSig}#${bossesSig}`;
+    if (sig === this.lastQuestsModalSig) return;
+    this.lastQuestsModalSig = sig;
+
+    const claimableCount = prog.quests.filter((q) => q.completed && !q.claimed).length;
+    const aliveBossCount = bosses.filter((b) => b.alive).length;
+    this.questsSubtitleEl.textContent =
+      claimableCount > 0
+        ? `${claimableCount} quest reward${claimableCount === 1 ? '' : 's'} ready to claim · ${aliveBossCount}/6 regional bosses active`
+        : `${aliveBossCount}/6 regional bosses active across Wildhearth`;
+
+    const prevQuestScroll = this.questsListEl.scrollTop;
+    const prevBossScroll = this.bossesListEl.scrollTop;
+
+    this.questsListEl.innerHTML = '';
+    for (const q of prog.quests) {
+      const claimable = q.completed && !q.claimed;
+      const pct = q.targetCount > 0 ? Math.min(100, Math.round((q.progress / q.targetCount) * 100)) : 0;
+      const card = document.createElement('div');
+      card.className = `wh-quest-card${claimable ? ' claimable' : ''}${q.claimed ? ' claimed' : ''}`;
+
+      const rewardParts: string[] = [];
+      if (q.xpReward > 0) rewardParts.push(`+${q.xpReward} XP`);
+      if (q.goldReward > 0) rewardParts.push(`+${q.goldReward}g`);
+      if (q.apReward > 0) rewardParts.push(`+${q.apReward} AP`);
+
+      card.innerHTML = `
+        <div class="wh-quest-top">
+          <div style="min-width:0">
+            <div class="wh-quest-title">${this.esc(q.title)}</div>
+            <div class="wh-quest-desc">${this.esc(q.description)}</div>
+          </div>
+          ${
+            claimable
+              ? `<button class="wh-btn wh-claim-btn" type="button">Claim</button>`
+              : q.claimed
+              ? `<span class="wh-claimed-badge">✓ Claimed</span>`
+              : ''
+          }
+        </div>
+        <div class="wh-quest-bottom">
+          <div class="wh-quest-progress-wrap">
+            <div class="wh-quest-progress-track">
+              <div class="wh-quest-progress-fill" style="width:${pct}%"></div>
+            </div>
+            <span class="wh-quest-count">${Math.min(q.progress, q.targetCount)}/${q.targetCount}</span>
+          </div>
+          <span class="wh-quest-rewards">${this.esc(rewardParts.join(' · '))}</span>
+        </div>
+      `;
+
+      const claimBtn = card.querySelector<HTMLButtonElement>('.wh-claim-btn');
+      if (claimBtn) {
+        claimBtn.addEventListener('click', () => this.actions.onClaimQuest(q.id));
+      }
+      this.questsListEl.appendChild(card);
+    }
+
+    this.bossesListEl.innerHTML = '';
+    for (const b of bosses) {
+      const biome = BIOME_LABELS[b.biome] ?? BIOME_LABELS.sunmeadow;
+      const hpPct = b.maxHp > 0 ? Math.min(100, Math.max(0, (b.hp / b.maxHp) * 100)) : 0;
+      const statusText = b.alive
+        ? `Alive · ${Math.ceil(b.hp)}/${b.maxHp} HP`
+        : `Respawns in ${Math.max(1, Math.ceil(b.respawnRemaining))}s`;
+
+      const card = document.createElement('div');
+      card.className = 'wh-boss-card';
+      card.innerHTML = `
+        <div class="wh-boss-card-top">
+          <span class="wh-biome-badge" style="color:${biome.color}">${biome.icon} ${this.esc(biome.name)}</span>
+          <span class="wh-boss-lv">Lv.${b.level}</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <div style="min-width:0">
+            <div style="font-size:12.5px;font-weight:700;color:#ffe8c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${this.esc(
+              b.name
+            )}</div>
+            <div style="font-size:10.5px;color:var(--wh-muted)">${this.esc(b.title)}</div>
+          </div>
+          <button class="wh-btn wh-btn-sm" type="button">⚔ Warp</button>
+        </div>
+        <div class="wh-boss-card-meta">
+          <span style="color:${b.alive ? '#ff9aa4' : 'var(--wh-muted)'}">${this.esc(statusText)}</span>
+          ${b.alive && b.chilled ? '<span style="color:#8ee6ff;font-weight:700">❄️ Chilled</span>' : ''}
+        </div>
+        <div class="wh-boss-mini-track">
+          <div class="wh-boss-mini-fill" style="width:${b.alive ? hpPct.toFixed(1) : 0}%"></div>
+        </div>
+      `;
+
+      const warpBtn = card.querySelector('button')!;
+      warpBtn.addEventListener('click', () => {
+        this.setModal('none');
+        this.actions.onWarpToBoss(b.biome);
+      });
+      this.bossesListEl.appendChild(card);
+    }
+
+    this.questsListEl.scrollTop = prevQuestScroll;
+    this.bossesListEl.scrollTop = prevBossScroll;
+  }
+
+  private renderPowersModal(): void {
+    const prog = this.lastProgression;
+    const unlockedSet = new Set<SkillId>(prog.unlockedSkills);
+    const sig = `${prog.level}|${Math.floor(prog.xp)}|${prog.xpToNext}|${prog.ap}|${prog.unlockedSkills.join(',')}`;
+    if (sig === this.lastPowersModalSig) return;
+    this.lastPowersModalSig = sig;
+
+    this.powersStatsEl.textContent = `Level ${prog.level} · ${Math.floor(prog.xp)} / ${prog.xpToNext} XP`;
+    this.powersApEl.textContent = `${prog.ap} Available AP`;
+
+    const prevScroll = this.powersGridEl.scrollTop;
+    this.powersGridEl.innerHTML = '';
+
+    for (const branch of POWER_BRANCHES) {
+      const col = document.createElement('div');
+      col.className = 'wh-branch-col';
+      col.innerHTML = `<div class="wh-branch-header" style="color:${branch.color}">${this.esc(branch.label)}</div>`;
+
+      const branchSkills = PHASE4_SKILLS.filter((s) => s.branch === branch.id).sort(
+        (a, b) => a.tier - b.tier
+      );
+
+      for (const skill of branchSkills) {
+        const isUnlocked = unlockedSet.has(skill.id);
+        const prereqMet = !skill.requires || unlockedSet.has(skill.requires);
+        const canUnlock = !isUnlocked && prereqMet && prog.ap >= skill.costAp;
+        const reqName = skill.requires ? SKILL_NAME_BY_ID.get(skill.requires) ?? skill.requires : null;
+
+        const card = document.createElement('div');
+        card.className = `wh-skill-card${isUnlocked ? ' unlocked' : ''}${
+          skill.isUltimate ? ' ultimate' : ''
+        }`;
+
+        const tierLabel = skill.isUltimate ? `Tier ${skill.tier} · Ultimate` : `Tier ${skill.tier}`;
+        const prereqHtml = reqName
+          ? `<div class="wh-skill-prereq${prereqMet ? ' met' : ''}">${
+              prereqMet ? '✓' : '🔒'
+            } Requires: ${this.esc(reqName)}</div>`
+          : `<div class="wh-skill-prereq met">✓ Base Tier</div>`;
+
+        card.innerHTML = `
+          <div class="wh-skill-top">
+            <span class="wh-skill-tier">${tierLabel}</span>
+            ${
+              isUnlocked
+                ? '<span class="wh-claimed-badge">✓ Unlocked</span>'
+                : `<span style="font-size:10px;font-weight:700;color:var(--wh-gold)">${skill.costAp} AP</span>`
+            }
+          </div>
+          <div class="wh-skill-name" style="color:${skill.color}">${skill.icon} ${this.esc(skill.name)}</div>
+          ${prereqHtml}
+          <div class="wh-skill-desc">${this.esc(skill.description)}</div>
+        `;
+
+        if (!isUnlocked) {
+          const unlockBtn = document.createElement('button');
+          unlockBtn.type = 'button';
+          unlockBtn.className = 'wh-btn wh-btn-sm';
+          unlockBtn.style.width = '100%';
+          unlockBtn.style.marginTop = '2px';
+          unlockBtn.disabled = !canUnlock;
+          unlockBtn.textContent = `Unlock (${skill.costAp} AP)`;
+          unlockBtn.addEventListener('click', () => this.actions.onUnlockSkill(skill.id));
+          card.appendChild(unlockBtn);
+        } else if (skill.isUltimate) {
+          const castBtn = document.createElement('button');
+          castBtn.type = 'button';
+          castBtn.className = 'wh-btn wh-cast-ult-btn';
+          castBtn.textContent = 'CAST ULTIMATE';
+          castBtn.addEventListener('click', () => {
+            this.setModal('none');
+            this.actions.onCastUltimate(skill.id as UltimateId);
+          });
+          card.appendChild(castBtn);
+        }
+
+        col.appendChild(card);
+      }
+
+      this.powersGridEl.appendChild(col);
+    }
+
+    this.powersGridEl.scrollTop = prevScroll;
+  }
+
+  private renderBuildModal(): void {
+    const unlockedSet = new Set<SkillId>(this.lastProgression.unlockedSkills);
+    const hasCityGenesis = unlockedSet.has('city_genesis');
+    const hasMasterMason = unlockedSet.has('master_mason');
+    const sig = `${this.lastActiveBuildKind ?? 'none'}|${hasMasterMason ? 1 : 0}|${hasCityGenesis ? 1 : 0}`;
+    if (sig === this.lastBuildModalSig) return;
+    this.lastBuildModalSig = sig;
+
+    this.buildSubtitleEl.textContent = this.lastActiveBuildKind
+      ? `Currently placing ${PHASE4_BUILDINGS[this.lastActiveBuildKind]?.name ?? this.lastActiveBuildKind} — click any structure to switch`
+      : 'Select a structure to enter Build Mode & click the ground to conjure';
+
+    this.buildGridEl.innerHTML = '';
+    for (const cfg of Object.values(PHASE4_BUILDINGS)) {
+      const reqSkill = cfg.requiresSkill;
+      const locked = reqSkill !== null && !unlockedSet.has(reqSkill);
+      const reqName = reqSkill ? SKILL_NAME_BY_ID.get(reqSkill) ?? reqSkill : '';
+      const isSelected = this.lastActiveBuildKind === cfg.id;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.disabled = locked;
+      btn.className = `wh-build-card${isSelected ? ' active' : ''}`;
+      btn.innerHTML = `
+        <span class="wh-build-icon">${cfg.icon}</span>
+        <div style="min-width:0;flex:1">
+          <div style="font-size:12.5px;font-weight:700;color:${isSelected ? 'var(--wh-gold)' : 'var(--wh-text)'}">${this.esc(
+            cfg.name
+          )}</div>
+          <div style="font-size:11px;color:${locked ? '#ff9f9f' : 'var(--wh-teal)'};margin-top:2px">
+            ${locked ? `🔒 Requires: ${this.esc(reqName)}` : `${cfg.manaCost} Mana · Click to place`}
+          </div>
+        </div>
+      `;
+      btn.addEventListener('click', () => {
+        if (locked) return;
+        this.actions.onSelectBuildKind(cfg.id);
+        this.setModal('none');
+      });
+      this.buildGridEl.appendChild(btn);
+    }
+
+    this.conjureCityBtn.disabled = !hasCityGenesis;
+    if (hasCityGenesis) {
+      this.cityHeroDescEl.textContent =
+        'Ready! Raises a Keep, Cottages, Wizard Spire, Windmill, Fountain & Lamps around you.';
+    } else {
+      const cgName = SKILL_NAME_BY_ID.get('city_genesis') ?? 'ULTIMATE: Conjure Entire City';
+      this.cityHeroDescEl.textContent = `Locked — Unlock "${cgName}" in Geomancy Tier 3 (⚡ Powers & Upgrades).`;
     }
   }
 

@@ -183,7 +183,8 @@ export class ParticleSystem {
     biome: BiomeId,
     phase: TimePhase,
     weather: WeatherKind,
-    weatherIntensity: number
+    weatherIntensity: number,
+    biomeFreezeActive = false
   ): void {
     const isNightOrDusk = phase === 'dusk' || phase === 'night';
     const isMist = biome === 'mistwood';
@@ -208,7 +209,14 @@ export class ParticleSystem {
 
       // Color & HDR firefly/biome atmospheric particle palette across all 6 biomes
       const pulse = 0.55 + 0.45 * Math.sin(elapsed * 3.1 + i * 2.3);
-      if (biome === 'astral_hollow') {
+      if (biomeFreezeActive) {
+        // Blazing aurora cyan & crystal snow flurry!
+        const glow = 1.85 * pulse;
+        const aurora = i % 3 === 0;
+        this.ambientCol[i * 3] = (aurora ? 0.45 : 0.88) * glow;
+        this.ambientCol[i * 3 + 1] = 0.98 * glow;
+        this.ambientCol[i * 3 + 2] = 1.0 * glow;
+      } else if (biome === 'astral_hollow') {
         const glow = 1.9 * pulse;
         const cyan = i % 3 === 0;
         this.ambientCol[i * 3] = (cyan ? 0.45 : 0.85) * glow;
