@@ -1626,3 +1626,12 @@
   text-align: left;
   padding: 6px 10px;
 }
+
+/* Prevent iPad/iOS Safari double-tap zoom on HUD buttons & slots */
+#wh-hud,
+#wh-hud button,
+.wh-slot,
+.wh-spell-btn {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}

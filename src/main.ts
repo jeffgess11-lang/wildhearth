@@ -587,6 +587,23 @@ class WildhearthGame {
       if (e.button !== 0) return;
       this.handlePrimaryActionUp();
     });
+
+    // Prevent iPad / iOS Safari double-tap-to-zoom & pinch-zoom outside text inputs
+    let lastTouchEnd = 0;
+    document.addEventListener(
+      'touchend',
+      (e) => {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        const now = Date.now();
+        if (now - lastTouchEnd <= 320) {
+          e.preventDefault();
+        }
+        lastTouchEnd = now;
+      },
+      { passive: false }
+    );
+    document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
   }
 
   private resolveTargetTile(fromPointer: boolean): { wx: number; wz: number } {
